@@ -5,13 +5,14 @@
   "type": "module",
   "private": true,
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/Tasihi89/vibe-learning.git" },
+  "repository": { "type": "git", "url": "https://github.com/mistlemma/vibe-learning.git" },
   "bin": { "vibe-learning": "serve.mjs" },
   "scripts": {
     "start": "node serve.mjs",
     "stop": "node serve.mjs stop",
     "setup": "node setup.mjs",
-    "check": "node check.mjs"
+    "check": "node check.mjs",
+    "test": "node test.mjs"
   },
   "engines": { "node": ">=18" }
 }

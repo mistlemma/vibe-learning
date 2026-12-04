@@ -5,6 +5,7 @@
 // 展开成整页、左边的目录、打开地图跳回来；点标记再取消、在问题里标记、从地图里的标记节点跳到那处标记；
 // 复述：白框右上角的图标、复述页（看不到原回答、图能收进思维模型、能回到原回答）、复述合集、新开一页复述再返回。
 // 删除备注：卡片上和备注页顶上的「删除」，点两下才删，连同下面挂着的备注一起删。
+// 本机服务用 window.__VL_STUB 顶替：来源（允许读取）、资料（列表、打开、回到列表）、键盘翻页、图存成 SVG、问答的重试（原地重写）和删除。
 // 跟着窗口大小变：没有备注的页问答在窗口正中，大窗口里问答区等比放大，目录不超出窗口。
 // 整页会不会被滚动、文字有没有撑出框、图有没有比回答区还宽、每种图有没有画出来、脚本有没有报错。有问题时退出码是 1。
 import fs from 'node:fs';
@@ -83,7 +84,12 @@ const retells = [
     blocks: [{ t: 'text', md: '讲对了一半。' }, { t: 'view', kind: 'draw', title: '你讲的模型', alt: '一个框', svg: tinySvg('你讲的') }, { t: 'view', kind: 'draw', title: '改过来的模型', alt: '一个框', svg: tinySvg('改过来的'), kept: '9999-01-05T00:00:01Z' }] },
   { id: 'zz-r2', at: '9999-01-06T00:00:00Z', q: '为什么要先说结论？', thread: 'zz-rt', blocks: [{ t: 'text', md: '复述页里的追问。' }] },
 ];
-const qas = col('qa').concat([fixture], notes, retells);
+// 删问答用的：开头那一页最后一个问答，下面挂着一条备注（删它要说「连下面 1 条备注一起删」）
+const delFix = [
+  { id: 'zz-d1', at: '9999-01-07T00:00:00Z', q: '删问答检查用的问题', blocks: [{ t: 'text', md: '删除检查用的回答，这里有一段话。' }] },
+  { id: 'zz-d2', at: '9999-01-07T00:00:01Z', q: '这段是什么', thread: 'zz-t3', anchor: { qa: 'zz-d1', start: 0, end: 4, text: '删除检查' }, blocks: [{ t: 'text', md: '挂在要删的问答下面的备注。' }] },
+];
+const qas = col('qa').concat([fixture], notes, retells, delFix);
 const DATA = { qa: qas };
 const KINDS = ['draw', 'steps', 'tree', 'web', 'flow', 'compare', 'cause', 'analogy', 'layers', 'instance', 'timeline', 'scale', 'formula'];
 
@@ -93,6 +99,30 @@ window.__VL_ERRORS = [];
 window.__VL_COURSE = ${JSON.stringify(!!readJson(path.join(dir, 'topic.json'))?.course)};
 window.__VL_PARTS = ${JSON.stringify([...new Set(qas.filter((q) => q.lesson && typeof q.lesson === 'object').sort((x, y) => String(x.at).localeCompare(String(y.at))).map((q) => q.lesson.part))])};
 window.addEventListener('error', (e) => window.__VL_ERRORS.push(String(e.message || e)));
+// 顶替本机服务：提问（重试用）、来源、资料。记下页面发过来的东西，检查时看
+window.__VL_CALLS = { asks: [], sources: [] };
+window.__VL_STUB = {
+  fileCount: 1,
+  sample(req, h) {
+    window.__VL_CALLS.asks.push(req);
+    h.onRun({ id: 'run-check', started: Date.now() });
+    // 无头 Chrome 的虚拟时间里 requestAnimationFrame 不触发，边写边画（onText）看不到；查资料时的那次重画（onStatus）是同步的
+    setTimeout(() => { h.onText('{"t":"text","md":"重答写到一半"}\\n'); h.onStatus('在读 速查.md', '{"t":"text","md":"重答写到一半"}\\n'); }, 100);
+    const old = (window.__VL_DATA.qa || []).find((q) => q.id === req.meta.replace) || {};
+    return new Promise((ok) => setTimeout(() => ok({ done: true, qa: Object.assign({}, old, { id: req.meta.replace || 'zz-new', q: req.meta.q, retried: '9999-02-01T00:00:00Z', blocks: [{ t: 'text', md: '重答好了。' }] }) }), 1400));
+  },
+  attach() { return Promise.reject(Object.assign(new Error('gone'), { code: 'gone' })); },
+  cancel() { return Promise.resolve(); },
+  sources(p, approve) {
+    window.__VL_CALLS.sources.push([p, approve]);
+    const ss = JSON.parse(document.getElementById('topic-data').textContent).sources || [];
+    return Promise.resolve({ ok: true, sources: ss.map((x) => (x.path === p ? Object.assign({}, x, approve ? { approved: true, denied: undefined } : { approved: false, denied: true }) : x)) });
+  },
+  files: {
+    list: () => Promise.resolve([{ name: '速查.md', size: 120, mtime: Date.now() - 3600e3 }]),
+    read: (name) => Promise.resolve({ text: '# ' + name + '\\n\\n存下的笔记。' }),
+  },
+};
 </script>`;
 const runner = `<script>
 (() => {
@@ -159,6 +189,15 @@ const runner = `<script>
     pageScroll(where);
   }
   const sample = () => document.querySelector('#main .qa[data-qa="zz-check"] .a');
+  // 弹窗：不出窗口，里面的字不撑出框
+  const checkModal = (where) => {
+    const box = document.querySelector('#modal .modal-box');
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    if (r.left < -1 || r.right > innerWidth + 1) out.push({ where, kind: '弹窗出了窗口', detail: Math.round(r.left) + '–' + Math.round(r.right) });
+    const body = document.getElementById('modal-body');
+    if (body.scrollWidth > body.clientWidth + 2) out.push({ where, kind: '弹窗里横向溢出', detail: body.scrollWidth + ' > ' + body.clientWidth });
+  };
   const wide = () => getComputedStyle(document.querySelector('#rail .card') || document.body).position === 'absolute';
   const select = (from, fromOff, to, toOff) => {
     const r = document.createRange();
@@ -669,6 +708,112 @@ const runner = `<script>
       if (!document.querySelector('#main .qa[data-qa="zz-check"]')) out.push({ where: '删除备注', kind: '删了备注，原来的回答也不见了', detail: '' });
       checkStream('删除备注以后');
     },
+    () => {
+      // 来源：有 AI 找的、还没允许的本机路径，按钮上有个点；打开列出网址和路径，点「允许读取」以后点没了
+      const b = document.getElementById('btn-sources');
+      if (b.hidden) { out.push({ where: '来源', kind: '有来源，顶栏却没有「来源」', detail: '' }); return; }
+      const ss = (JSON.parse(document.getElementById('topic-data').textContent).sources || []);
+      const pend = ss.find((x) => x.path && x.approved === false && !x.denied);
+      if (pend && !b.classList.contains('has-dot')) out.push({ where: '来源', kind: '有等着允许的路径，按钮上没有点', detail: '' });
+      if (/\\S/.test(b.querySelector('.dot') ? b.querySelector('.dot').textContent : '')) out.push({ where: '来源', kind: '按钮上的点里有字', detail: '' });
+      b.click();
+      const m = document.getElementById('modal');
+      if (m.hidden || m.dataset.kind !== 'sources') { out.push({ where: '来源', kind: '点「来源」没打开', detail: '' }); return; }
+      if (ss.some((x) => x.url) && !m.querySelector('.src-url a[rel~="noopener"]')) out.push({ where: '来源', kind: '网址没列成链接', detail: '' });
+      if (!pend) return;
+      const allow = m.querySelector('.src-path [data-src="1"]');
+      if (!allow) { out.push({ where: '来源', kind: '等着允许的路径旁边没有「允许读取」', detail: '' }); return; }
+      allow.click();
+    },
+    () => {
+      const m = document.getElementById('modal');
+      const c = window.__VL_CALLS.sources;
+      if (c.length && c[0][1] !== true) out.push({ where: '来源', kind: '点「允许读取」发给服务的不对', detail: JSON.stringify(c[0]) });
+      if (c.length && !m.querySelector('.src-st.ok')) out.push({ where: '来源', kind: '允许以后列表没变成「可以读取」', detail: '' });
+      if (c.length && document.getElementById('btn-sources').classList.contains('has-dot')) out.push({ where: '来源', kind: '允许以后按钮上的点还在', detail: '' });
+      checkModal('来源');
+      document.getElementById('modal-close').click();
+      if (!m.hidden) out.push({ where: '来源', kind: '「关闭」没关上', detail: '' });
+      // 资料：有存下的文件才出现；列表里点一个打开，标题前面能回到列表
+      const fb = document.getElementById('btn-files');
+      if (fb.hidden) { out.push({ where: '资料', kind: '有资料，顶栏却没有「资料」', detail: '' }); return; }
+      fb.click();
+    },
+    () => {
+      const m = document.getElementById('modal');
+      const it = m.querySelector('.file-i[data-file="速查.md"]');
+      if (m.hidden || m.dataset.kind !== 'files' || !it) { out.push({ where: '资料', kind: '点「资料」没列出文件', detail: '' }); return; }
+      checkModal('资料');
+      it.click();
+    },
+    () => {
+      const m = document.getElementById('modal');
+      if (m.dataset.kind !== 'file' || !m.querySelector('.md h1')) { out.push({ where: '资料', kind: '点文件没打开', detail: m.dataset.kind || '' }); return; }
+      const back = m.querySelector('.mh-back');
+      if (!back) { out.push({ where: '资料', kind: '从列表打开的文件，标题前面没有回到列表的「资料」', detail: '' }); return; }
+      back.click();
+    },
+    () => {
+      const m = document.getElementById('modal');
+      if (m.dataset.kind !== 'files') out.push({ where: '资料', kind: '点标题前面的「资料」没回到列表', detail: m.dataset.kind || '' });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (!m.hidden) out.push({ where: '资料', kind: '按 Esc 没关上', detail: '' });
+      // 键盘翻页：点过的那张一步步的图，→ 往后翻、← 往前翻
+      const st = layer();
+      if (!st) return;
+      if (document.activeElement) document.activeElement.blur();
+      st.scrollIntoView({ block: 'center' });
+      st.querySelector('[data-stgo="0"]').click();
+      const at = layer();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      if (pageOf(layer()) !== 1) out.push({ where: '键盘翻页', kind: '按 → 没翻到下一页', detail: '在第 ' + (pageOf(layer()) + 1) + ' 页' });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      if (pageOf(layer()) !== 0) out.push({ where: '键盘翻页', kind: '按 ← 没翻回上一页', detail: '在第 ' + (pageOf(layer()) + 1) + ' 页' });
+      // 图右上角的下载：按钮里没有字（不混进回答文字，标记和备注的位置不变），点了存成 .svg，图里的颜色变量换成了颜色
+      const dl = sample().querySelector('.v-draw .svg-dl');
+      if (!dl) { out.push({ where: '存图', kind: '自己画的图右上角没有下载', detail: '' }); return; }
+      if ([...sample().querySelectorAll('.fig-tools, .qa-foot')].some((el) => /\\S/.test(el.textContent))) out.push({ where: '存图', kind: '图上的按钮里有字，会混进回答的文字', detail: '' });
+      if (sample().querySelector('.qa-foot')) out.push({ where: '问答', kind: '「重试」「删除」放进了回答的白框里，会混进回答的文字', detail: '' });
+      const click0 = HTMLAnchorElement.prototype.click;
+      let got = null;
+      HTMLAnchorElement.prototype.click = function () { got = { name: this.download, href: this.href }; };
+      try { dl.click(); } finally { HTMLAnchorElement.prototype.click = click0; }
+      if (!got || !/\\.svg$/.test(got.name || '') || !/^blob:/.test(got.href || '')) out.push({ where: '存图', kind: '点下载没存成 .svg 文件', detail: JSON.stringify(got) });
+    },
+    () => {
+      // 问答底下的「删除」：平时不露；下面挂着备注的，点一下说一共几条，再点连备注一起删
+      const d = document.querySelector('#main .qa[data-qa="zz-d1"] .qa-foot [data-del="qa:zz-d1"]');
+      if (!d) { out.push({ where: '删问答', kind: '问答底下没有「删除」', detail: '' }); return; }
+      if (matchMedia('(hover: hover)').matches && getComputedStyle(d).visibility !== 'hidden') out.push({ where: '删问答', kind: '鼠标不在上面时「删除」也露着', detail: '' });
+      d.click();
+      const a = document.querySelector('#main [data-del="qa:zz-d1"]');
+      if (!document.querySelector('#main .qa[data-qa="zz-d1"]')) { out.push({ where: '删问答', kind: '点一下「删除」就删了，没让确定', detail: '' }); return; }
+      if (!a || a.textContent !== '连下面 1 条备注一起删' || getComputedStyle(a).visibility === 'hidden') out.push({ where: '删问答', kind: '点一下「删除」，没说下面还挂着几条备注', detail: a ? a.textContent : '' });
+      if (a) a.click();
+      if (document.querySelector('#main .qa[data-qa="zz-d1"], #rail .card[data-t="zz-t3"], #stream .toc .toc-i[data-go="zz-t3"]')) out.push({ where: '删问答', kind: '点两下「删除」，问答或挂在它下面的备注还在', detail: '' });
+      // 重试：原问题重新回答，正在写的就画在原来的位置上
+      const r = document.querySelector('#main .qa[data-qa="zz-check"] .qa-foot [data-retry="zz-check"]');
+      if (!r) { out.push({ where: '重试', kind: '问答底下没有「重试」', detail: '' }); return; }
+      r.click();
+    },
+    () => {
+      const req = window.__VL_CALLS.asks[0];
+      if (!req) { out.push({ where: '重试', kind: '点「重试」没发出去', detail: '' }); return; }
+      if (!req.meta || req.meta.replace !== 'zz-check') out.push({ where: '重试', kind: '重试没带上要换掉哪个问答', detail: JSON.stringify(req.meta) });
+      if (!/<question>[\\s\\S]*<\\/question>/.test(req.prompt) || /## 画图（draw）/.test(req.prompt)) out.push({ where: '重试', kind: '发出去的材料不对（没有 <question> 标签，或者回答格式还塞在消息里）', detail: '' });
+      const p = document.querySelector('#main article.qa.pending');
+      if (!p || document.querySelector('#main .qa[data-qa="zz-check"]')) out.push({ where: '重试', kind: '正在重答的问答没画在原来的位置上', detail: '' });
+    },
+    () => {
+      const p = document.querySelector('#main article.qa.pending');
+      if (p && !/重答写到一半/.test(p.textContent)) out.push({ where: '重试', kind: '正在重答的内容没显示', detail: p.textContent.slice(0, 80) });
+    },
+    () => { /* 等重答写完 */ },
+    () => {
+      const a = document.querySelector('#main .qa[data-qa="zz-check"] .a');
+      if (!a || !/重答好了/.test(a.textContent) || document.querySelector('#main article.qa.pending')) out.push({ where: '重试', kind: '重答写完，没换上新的回答', detail: '' });
+      checkStream('重试以后');
+    },
   ];
   let i = 0;
   function next() {
@@ -695,7 +840,7 @@ let total = 0;
 for (const [label, size] of [['宽屏', '1500,900'], ['中等窗口', '1143,1000'], ['大屏', '2048,1100'], ['手机', '390,844']]) {
   let dom = '';
   try {
-    dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--window-size=${size}`, '--virtual-time-budget=20000', '--dump-dom', 'file://' + file],
+    dom = execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--window-size=${size}`, '--virtual-time-budget=40000', '--dump-dom', 'file://' + file],
       { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], timeout: 120000 });
   } catch (e) {
     console.error(`${label}：Chrome 没跑完（${e.message.split('\n')[0]}）`);
@@ -707,7 +852,7 @@ for (const [label, size] of [['宽屏', '1500,900'], ['中等窗口', '1143,1000
   const issues = JSON.parse(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&'));
   const seen = new Set();
   const uniq = issues.filter((x) => { const k = x.where + x.kind + x.detail; if (seen.has(k)) return false; seen.add(k); return true; });
-  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删。`); continue; }
+  if (!uniq.length) { console.log(`${label}（${size.replace(',', '×')}）：没问题。自己画的图和现成格式都画出来了，边讲边画的图话在图里、翻过去变淡；备注对齐、能点开、单击能展开成整页、能标颜色；左边的目录只列页、一页一行、备注页缩进、不贴正文；没有备注的页在窗口正中，大窗口里跟着放大；能标记、能取消标记、问题里也能标记、能加新备注；地图一页一块、能跳，标记在地图里、点了能跳到那处标记，按住右键能拖动地图；「返回」能一步步退回去，往上走不多记步，直接打开的备注页一层层往上，退到头带人出项目；复述图标、复述页、收进思维模型、复述合集、新开复述都对；备注能删，点两下才删，连同下面挂着的一起删；来源能允许、点会消失，资料能列出、打开、回到列表；← → 能翻页；图能存成 SVG；问答能重试（原地重写）、能删（连同下面的备注）。`); continue; }
   total += uniq.length;
   console.log(`${label}（${size.replace(',', '×')}）：${uniq.length} 处问题`);
   for (const x of uniq) console.log(`- [${x.where}] ${x.kind}${x.detail ? '：' + x.detail : ''}`);

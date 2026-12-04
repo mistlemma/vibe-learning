@@ -5,15 +5,33 @@
 | 文件 | 谁写 | 内容 |
 |---|---|---|
 | `profile.json` | 学习者（可选） | `{"learner": "学习者是谁、喜欢怎么学"}`，新开的项目都带上这段；没有就用默认的 |
-| `settings.json` | 学习者（可选） | `{"readAnywhere": true}`：页面上的 AI 能读这台电脑上所有的文件。不写的话，只读得到项目自己的文件夹和 `sources` 里写的路径 |
+| `settings.json` | 学习者（可选） | 见下面「settings.json」：模型、超时、并发、多读的文件夹、能不能读整台电脑、给 claude 的环境变量 |
 | `server.log` | 服务 | 日志 |
 | `<slug>/topic.json` | 首页开项目时服务写，后台开题再补全 | 项目名、学习者、资料在哪、底稿、起步问题 |
-| `<slug>/data/qa/<id>.json` | 页面写 | 一次问答 |
+| `<slug>/data/qa/<id>.json` | 服务写（回答写完时）；标记、颜色、收藏由页面改 | 一次问答 |
 | `<slug>/files/` | 页面上的 AI 写 | 学习者让它存下的资料（Markdown） |
 | `<slug>/media/`、`<slug>/source/` | 做课程的工具 | 只有课程项目有：笔记里的截图；老师的原话，一块一份 |
 | `_course/…` | 做课程的工具 | 只有课程项目有。下划线开头，不算项目 |
 | `_deleted/<日期时间>-<slug>/` | 服务 | 首页上删掉的项目，整个挪到这里，首页不再列。挪回数据目录、去掉前面的日期时间就找回来了。下划线开头，不算项目 |
-| `_deleted/<slug>-备注/qa/<id>.json` | 服务 | 学习页上删掉的备注（连同挂在它下面的备注），每个问答挪到这里。挪回 `<slug>/data/qa/` 就找回来了 |
+| `_deleted/<slug>-备注/qa/<id>.json` | 服务 | 学习页上删掉的备注、问答（连同挂在它下面的备注），每个问答挪到这里。挪回 `<slug>/data/qa/` 就找回来了 |
+| `_deleted/<slug>-重答/qa/<id>.json` | 服务 | 点了「重试」的问答，旧的那份挪到这里，新回答用同一个 id。同名已经有了就在文件名后面加时间 |
+
+## settings.json
+
+```jsonc
+{
+  "model": "opus", "effort": "high",           // 回答用的模型和思考力度（effort：low、medium、high、xhigh、max）
+  "cardModel": "sonnet", "cardEffort": "medium", // 可选：侧栏备注卡片里的短回答单独配；不写跟 model、effort
+  "prepareModel": "sonnet", "prepareEffort": "medium", // 可选：开题单独配
+  "timeoutMs": 300000,                          // 一个回答最多跑多久（毫秒），默认 5 分钟
+  "maxRuns": 4,                                 // 同时最多几个回答在跑
+  "readDirs": ["~/code/my-app"],                // 每个项目都能读的文件夹；/、家目录本身、密钥目录不认
+  "readAnywhere": false,                        // true：能读整台电脑（密钥目录照样不让读）
+  "env": { "HTTPS_PROXY": "http://127.0.0.1:7890" } // 给 claude 的环境变量（名字只能是大写字母、数字、下划线）
+}
+```
+
+写错的项不用，照默认的来。下一次提问起生效。
 
 学习页不再生成 `index.html`：服务每次打开都用 `template.html` 现场生成。以前留下的 `index.html`、`meta.json` 没用了，留着不影响。
 
@@ -35,7 +53,8 @@
   "brief": "底稿：整理好的事实、数字、学习者自己的情况。页面上的 AI 每次都会读到",
   "starters": ["可以从这里问起的问题，2 到 4 个"],
   "createdAt": "2026-10-27T00:00:00.000Z",
-  "preparing": true,                  // 只在刚开的项目上：后台还在起标题、写底稿；写好了就去掉
+  "preparing": true,                  // 只在刚开的项目上：后台还在起标题、写底稿；写好了就去掉（服务重启时也去掉）
+  "pendingAsk": "首页写的那句话",       // 只在刚开的项目上：还没开始回答的第一个问题。学习页打开就问它，服务开始回答时去掉
   "course": {                         // 只有课程项目有（做课程的工具写，公开版不带这个工具）：一门视频课的一集
     "id": "python",                   // 课的 id：同一门课的几集写一样的，首页按它收成一张卡片，这门课的页在 /_course/<id>/
     "name": "某门课", "no": 1, "total": 9, "teacher": "谁讲的",
@@ -45,7 +64,13 @@
 }
 ```
 
-`sources` 里有敏感文件（密钥、密码）时，在 `note` 里写明「只看结构，不写出来」。
+`sources` 里的路径还可以带这几个字段：
+
+- `"by": "ai"`：开题的 AI 找的。它写的路径一开始是 `"approved": false`，学习者在学习页的「来源」里点了允许才变成 `true`，之后页面上的 AI 才读得到。
+- `"approved": false, "denied": true`：学习者点了不允许。
+- 学习者自己写进来的路径（没有 `by`、没有 `approved`）照旧能读。
+
+不管怎么写，`/`、家目录本身、家目录的上级和密钥目录（`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.claude` 等）都不给读。`sources` 里有敏感文件（密钥、密码）时，在 `note` 里写明「只看结构，不写出来」。
 
 ## data/qa/<id>.json：一次问答
 
@@ -62,11 +87,12 @@
                                        // 学的那几块还有第几块、视频里从几秒到几秒、这一块老师原话的文件。笔记不算学习者问的问题
   "near": "<笔记的问答 id>",            // 只在课程项目开头那一页上学习者问的问题上：问的时候正在看笔记的哪一块，回答就接在那一块后面
   "color": "red",                      // 可选，只在带 anchor 或 retell 的那个问答上：学习者给这一页（这条备注）标的颜色，red、pink、coral、orange、brown、sand、lime、green、mint、teal、cyan、sky、indigo、violet、purple、magenta、gray、slate 之一
-  "blocks": [                          // 回答本身：text、view、saved，格式见 answer-spec.md。课程的笔记里还有 img、fold 和一步一张图的 steps，见下面
+  "blocks": [                          // 回答本身：text、view、saved、fold（预测题，kind 是 quiz），格式见 answer-spec.md。课程的笔记里还有 img、raw 的 fold 和一步一张图的 steps，见下面
     { "t": "text", "md": "……" },
     { "t": "view", "kind": "flow", "…": "…" }
   ],
-  "interrupted": true,                 // 可选：回答中途断了，存下的是收到的部分
+  "interrupted": true,                 // 可选：回答中途断了（超时、出错），存下的是收到的部分
+  "retried": "2026-10-28T00:00:00.000Z", // 可选：点过「重试」，这是重答的时间；at 还是第一次问的时间
   "marks": [                           // 可选：学习者在这个回答里标黄的地方
     { "start": 12, "end": 40, "text": "标记的原文" }  // 在回答文字（textContent）里的位置；对不上时按原文找
   ],
@@ -86,7 +112,7 @@
 课程笔记里另外两种块（只有做课程的工具写，页面上的 AI 不用）：
 
 - `{"t":"img","items":[{"src":"media/文件名.jpg","caption":"说明"}]}`：一排截图，点了看大图。
-- `{"t":"fold","kind":"raw"|"quiz","title":"……","md":"……"}`：折起来的一段。raw 是老师原话，quiz 是自测题（标题是题目，点开是答案）。
+- `{"t":"fold","kind":"raw"|"quiz","title":"……","md":"……"}`：折起来的一段。raw 是老师原话，quiz 是自测题（标题是题目，点开是答案）。页面上的 AI 也会写 quiz（预测题），写 raw 的不认。
 
 文字里的时间（`0:41`、`0:41:12`，时:分 或 时:分:秒；`0:21–1:05` 算一个）在课程项目里会变成能点的链接，点了视频跳过去。
 

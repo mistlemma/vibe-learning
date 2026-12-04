@@ -18,30 +18,36 @@
 
 - **装**：`install.sh` 把这个文件夹放到 `~/.claude/skills/vibe-learning/`（它本身就是一个 Claude Code skill，`SKILL.md` 在根目录），没有合适的 Node 就下载一份放进 `~/.vibe-learning/_node/`，再运行 `setup.mjs`：做 Mac 图标、桌面放快捷方式、打开首页。再运行一次 `install.sh` 就是更新。
 - **打开**：点「Vibe Learning」图标，或者 `node serve.mjs`，两者一样：服务没开就在后台开起来，再在浏览器里打开首页 `http://127.0.0.1:4178/`。服务一直开到关机。在 Claude Code 里打 `/vibe-learning` 也行（照 `SKILL.md` 打开图标）。
-- **开新项目**：首页写一句话 → `POST /api/new` 建好 `<项目>/topic.json`（带 `preparing`）→ 页面跳到 `/<项目>/?ask=<原话>`，自己开始回答这句话。同时服务在后台（`prepareTopic`）照 `topic-spec.md` 让 AI 起标题、写底稿、找资料、想几个接着问的问题，写回 `topic.json`；页面发现它变了，不刷新就换上新标题。
-- **提问**：`template.html` 里的 `buildPrompt()` 把材料拼成一条消息：学习者是谁、项目、资料在哪、底稿、`answer-spec.md` 全文、这一页是怎么一路长出来的、这一页最近 5 个问答、是不是在备注卡片里问的、问题本身。发到 `api/ask`，服务用 `runAgent()` 起 `claude -p`（Opus，思考力度 high）。回答是一行一个 JSON（文字块、图块），服务边收边转给页面，页面边收边画，写完存成 `data/qa/<id>.json`。
-- **AI 能碰什么**：能上网查；默认只读得到这个项目的文件夹和 `sources` 里写的路径（数据目录的 `settings.json` 里 `readAnywhere: true` 时整台电脑都读得到）；只能往项目的 `files/` 里写；不能运行命令。见 `serve.mjs` 的 `CLAUDE_TOOLS`。
+- **开新项目**：首页写一句话 → `POST /api/new` 建好 `<项目>/topic.json`（带 `preparing`，第一个问题存在 `pendingAsk`，多长都行）→ 页面跳到 `/<项目>/`，看到 `pendingAsk` 就自己开始回答这句话（服务开始回答时把它去掉，刷新不会再问一次；老的 `?ask=` 还认）。命令行里 `node serve.mjs new --stdin`（或 `new "<问题>"`）做同一件事，`SKILL.md` 用它。同时服务在后台（`prepareTopic`）照 `topic-spec.md` 让 AI 起标题、写底稿、找资料、想几个接着问的问题，写回 `topic.json`；页面发现它变了，不刷新就换上新标题。
+- **提问**：`answer-spec.md` 全文放在系统提示里（`--system-prompt`，每次一样，能被缓存）。`template.html` 里的 `buildPrompt()` 只拼这一次会变的材料，每样包在一个标签里：`<learner>`、`<topic>`、`<sources>`、`<brief>`、`<course>`、`<retell>`、`<chain>`（这一页怎么一路长出来的）、`<retell_notes>`（最近复述里暴露的偏差）、`<recent_qa>`（最近 5 个问答，带图上的字）、`<card>`、`<question>`。发到 `api/ask`，服务（`runs.mjs`）用 `agent.mjs` 的 `startAgent()` 起 `claude -p`（默认 Opus、思考力度 high，`settings.json` 可改）。
+- **回答由服务托管**：回答是一行一个 JSON（文字块、图块、预测题），服务边收边转给页面；页面断开、刷新、关掉都不影响，写完由服务解析（`answer-parse.js`，页面和服务共用一份）、原子写成 `data/qa/<id>.json`。`api/rev` 带着还在写的回答（`runs`），页面打开时用 `api/run-stream?id=` 接着看；只有 `POST api/cancel`（页面上的停止）会停。超时（默认 5 分钟）先 SIGTERM 再 SIGKILL，写出几块的照样存下、标 `interrupted`；同时最多跑 `maxRuns` 个。
+- **AI 能碰什么**：能上网查；默认只读得到这个项目的文件夹、学习者在「来源」里允许过的路径（开题的 AI 找的本机路径写成 `approved: false`，要他点允许）、`settings.json` 的 `readDirs`；`/`、家目录本身和密钥目录一律不给。`readAnywhere: true` 时整台电脑都读得到，但 `~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.claude` 等始终用 `--disallowedTools` 挡着。只能往项目的 `files/` 里写；不能运行命令。见 `agent.mjs` 的 `CLAUDE_TOOLS`、`SENSITIVE`、`DENY`。
+- **页面的安全**：学习页和首页都带 CSP（脚本只认每次响应的 nonce 和 `/_vendor/`，图片、字体、请求只许本机），AI 画的 SVG 和 Markdown 用 DOMPurify 清理，外链图片去掉，CSS 里的 `url(`、`image-set(`（转义、注释、空白绕不过去）也去掉。
 - **页面自己更新**：开着的页面每两秒问一次 `api/rev`。`template.html`、`home.html`、`answer-spec.md` 改了就刷新；`topic.json` 变了就重新取项目信息。
 
 ## 换成别的 AI（Codex 等）
 
-只有 `serve.mjs` 的 `startAgent()` 在调 `claude -p`：输入是一段文字（提示词），输出要边写边交出文字（`onDelta`），查资料时报个状态（`onStatus`），最后给出全文。换成别的命令行 AI，改这一个函数，再照 `CLAUDE_TOOLS` 的意思给它同样的权限（能上网、只读项目文件夹、只写 `files/`、不能运行命令）。画图的质量要实际问几个问题看看，回答格式在 `answer-spec.md`。
+只有 `agent.mjs` 的 `startAgent()` 在调 `claude -p`：输入是一段文字（提示词），输出要边写边交出文字（`onDelta`），查资料时报个状态（`onStatus`），最后给出全文。换成别的命令行 AI，改这一个函数，再照 `CLAUDE_TOOLS` 的意思给它同样的权限（能上网、只读项目文件夹、只写 `files/`、不能运行命令）。画图的质量要实际问几个问题看看，回答格式在 `answer-spec.md`。
 
 ## 文件
 
 | 文件 | 用途 |
 |---|---|
-| `SKILL.md` | Claude Code 的 skill：打开、我想学 X、更新、能读整台电脑、出问题、卸载 |
+| `SKILL.md` | Claude Code 的 skill（英文写，跟学习者用他的语言说话）：打开、用 Vibe Learning 学 X、设置、更新、能读整台电脑、出问题、卸载。只在明说 Vibe Learning 时触发 |
 | `install.sh` | 安装和更新（Mac）：下载到 `~/.claude/skills/vibe-learning/`、找或下载 Node、运行 `setup.mjs` |
 | `setup.mjs` | 装好以后做的事：检查 Claude Code、做图标、桌面快捷方式、打开首页，最后打印给用户的几句用法 |
-| `serve.mjs` | 本机服务，也是命令行：`node serve.mjs` 打开首页，`node serve.mjs <项目>` 打开某个项目，`stop` 关掉，`run` 前台运行。首页、开新项目（后台开题）、学习页、存取问答、提问都在这里 |
-| `render.mjs` | 现场把 `topic.json` 和回答格式填进 `template.html`；首页的项目列表；检查一个项目的数据格式 |
+| `serve.mjs` | 本机服务，也是命令行：`node serve.mjs` 打开首页，`node serve.mjs <项目>` 打开某个项目，`new` 开新项目，`stop` 关掉，`run` 前台运行。路由、开题、来源、删除（软删）都在这里 |
+| `agent.mjs` | 起 `claude -p`：参数（模型、权限、系统提示）、超时、并发上限、出错归类（`errorCode`）、`settings.json` |
+| `runs.mjs` | 服务托管的回答：订阅、取消、写完存盘（重试时旧的挪进 `_deleted/`） |
+| `answer-parse.js` | 解析一行一个 JSON 的回答，服务和学习页共用（`render.mjs` 把它嵌进页面） |
+| `render.mjs` | 现场把 `topic.json` 和解析代码填进 `template.html`；首页的项目列表和思维模型（按文件修改时间缓存）；检查一个项目的数据格式 |
 | `template.html` | 学习页，所有项目共用，不为某个项目改它。AI 画的 SVG 在这里清理（去掉脚本和外部资源、给 id 加前缀）后放进页面 |
 | `home.html` | 首页：开新项目、学过的项目、收进来的思维模型 |
 | `answer-spec.md` | 回答格式：页面上的 AI 每次都照它答 |
 | `topic-spec.md` | 开题：新项目建好后，后台的 AI 照它起标题、写底稿、想接着问的问题 |
 | `schema.md` | 数据目录、`topic.json`、`data/qa/` 的格式 |
-| `check.mjs` | `node check.mjs <项目目录>`：查数据格式，再用无头 Chrome 打开学习页，宽屏、中等窗口、大屏、手机各一次，把各项交互都点一遍 |
+| `check.mjs` | `node check.mjs <项目目录>`：查数据格式，再用无头 Chrome 打开学习页，宽屏、中等窗口、大屏、手机各一次，把各项交互都点一遍（用 `window.__VL_STUB` 顶替本机服务） |
+| `test.mjs` | `npm test`：解析、来源、出错归类、缓存这些函数的单元测试，再在临时目录起一个服务、用假的 claude（`VIBE_LEARNING_CLAUDE`）测 CSP、开新项目、来源、删除、资料、回答托管、重试、超时。不花额度 |
 | `e2e.mjs` | `node e2e.mjs <服务地址> <一句话> <截图目录>`：用 Chrome 调试协议按真实时间走一遍「首页写一句话 → 跳进新项目 → 等回答写完」，会真的花一次回答的额度 |
 | `mac/make-app.mjs` | `node mac/make-app.mjs [文件夹]`：做「Vibe Learning.app」，点它等于运行 `node serve.mjs`。应用里记着 node、这个文件夹的位置和做的时候的 PATH；每次打开从登录 shell 里取代理设置交给 claude。名字不要改：改了，用户桌面上的快捷方式会失效 |
 | `mac/icon.svg`、`mac/icon.icns` | 应用的图标。改了 `icon.svg`，用无头 Chrome 截成 1024 的透明 PNG，`sips` 缩成各个尺寸，`iconutil` 生成 `icon.icns`。图里不要自带阴影，系统会加 |
@@ -70,6 +76,7 @@
 ## 测试
 
 - 截图只看得到静态画面，滚动、溢出、图有没有画出来靠 `check.mjs`。看效果用无头 Chrome 截图：`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=<文件> --window-size=1500,1000 --virtual-time-budget=6000 <地址>`。
+- `node test.mjs` 不花额度：它把 `VIBE_LEARNING_CLAUDE` 指向一个假的 claude 脚本，照 stream-json 的样子吐回答。改了服务、解析、提问流程先跑它。
 - 要测真实的提问、开题，另起一个服务，用临时的数据目录和端口（`VIBE_LEARNING_HOME=<临时目录> VIBE_LEARNING_PORT=4188 node serve.mjs run`），测完删掉，别动学习者真实的数据。关这个测试服务用 `VIBE_LEARNING_PORT=4188 node serve.mjs stop`，不要用 `pkill -f "serve.mjs run"`：学习者自己的服务也是这条命令，会被一起关掉。
 - 测安装：`VIBE_LEARNING_SOURCE=<本地文件夹> VIBE_LEARNING_DIR=<临时目录>/skill VIBE_LEARNING_HOME=<临时目录>/data VIBE_LEARNING_APP_DIR=<临时目录>/apps VIBE_LEARNING_DESKTOP=<临时目录>/desktop VIBE_LEARNING_NO_OPEN=1 bash install.sh`，不碰真的「应用程序」、桌面和 skill。
 - 在 Claude Code 的 Bash 里测服务时，`curl` 加 `--noproxy '*'`，不然本机请求可能被转给代理。

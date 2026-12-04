@@ -42,10 +42,15 @@ const exports = [['PATH', process.env.PATH], ...ENV.map((k) => [k, process.env[k
 const launcher = `#!/bin/bash
 # 由 ${q(path.join(REPO, 'mac', 'make-app.mjs'))} 生成。服务没开就在后台开起来，再在浏览器里打开首页。
 ${exports.join('\n')}
-# 代理：从登录 shell 里取（最多等 5 秒），只认这几个变量
+# 代理和 Claude 的接入方式（API 地址、密钥、Bedrock、Vertex）：每次打开时从登录 shell 里取（最多等 5 秒），只认这几个变量。
+# 不写进这个文件：密钥不落盘，改了 ~/.zshrc 重新点图标就生效
 while IFS= read -r line; do
   case "$line" in
     http_proxy=*|https_proxy=*|all_proxy=*|no_proxy=*|HTTP_PROXY=*|HTTPS_PROXY=*|ALL_PROXY=*|NO_PROXY=*) export "$line" ;;
+    ANTHROPIC_BASE_URL=*|ANTHROPIC_API_KEY=*|ANTHROPIC_AUTH_TOKEN=*|ANTHROPIC_MODEL=*|ANTHROPIC_SMALL_FAST_MODEL=*|ANTHROPIC_CUSTOM_HEADERS=*) export "$line" ;;
+    CLAUDE_CODE_USE_BEDROCK=*|CLAUDE_CODE_USE_VERTEX=*|CLAUDE_CODE_SKIP_BEDROCK_AUTH=*|CLAUDE_CODE_SKIP_VERTEX_AUTH=*|CLAUDE_CONFIG_DIR=*) export "$line" ;;
+    AWS_REGION=*|AWS_PROFILE=*|AWS_BEARER_TOKEN_BEDROCK=*|ANTHROPIC_VERTEX_PROJECT_ID=*|CLOUD_ML_REGION=*|GOOGLE_APPLICATION_CREDENTIALS=*) export "$line" ;;
+    NODE_EXTRA_CA_CERTS=*) export "$line" ;;
   esac
 done < <(/usr/bin/perl -e 'alarm 5; exec @ARGV' "\${SHELL:-/bin/zsh}" -lic 'echo __VIBE_ENV__; env' 2>/dev/null </dev/null | /usr/bin/sed -n '/^__VIBE_ENV__$/,$p')
 out=$(${q(process.execPath)} ${q(path.join(REPO, 'serve.mjs'))} 2>&1) && exit 0

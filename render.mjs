@@ -1,5 +1,5 @@
-// 学习页的生成和检查。服务每次打开一个学习项目，都用这里现场把 topic.json 和回答格式（answer-spec.md）
-// 填进 template.html；改了模板，所有项目下次打开就是新的。build.mjs、check.mjs 也用这里。
+// 学习页的生成和检查。服务每次打开一个学习项目，都用这里现场把 topic.json 和解析回答的代码（answer-parse.js）
+// 填进 template.html；改了模板，所有项目下次打开就是新的。check.mjs 也用这里。首页的项目列表、思维模型也在这里算。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,44 +14,67 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 export const embed = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 export const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-// 学习页：模板 + 这个项目的 topic.json + 回答格式
+// 学习页：模板 + 这个项目的 topic.json + 解析回答的代码（answer-parse.js，服务存盘也用它）。
+// 回答格式（answer-spec.md）不再放进页面：服务把它放进 AI 的系统提示词
 export function renderTopic(dir) {
   const topic = readJson(path.join(dir, 'topic.json'));
   if (!topic) return null;
-  const spec = fs.readFileSync(path.join(HERE, 'answer-spec.md'), 'utf8');
   const template = fs.readFileSync(path.join(HERE, 'template.html'), 'utf8');
+  const parse = fs.readFileSync(path.join(HERE, 'answer-parse.js'), 'utf8');
   return '<!DOCTYPE html>\n<html lang="zh-CN">\n' + template
     .replace('__TITLE__', () => escapeHtml(topic.title || 'Vibe Learning'))
     .replace('__TOPIC_JSON__', () => embed(topic))
-    .replace('__SPEC_JSON__', () => embed(spec)) + '\n</html>\n';
+    .replace('/*__PARSE_JS__*/', () => parse) + '\n</html>\n';
 }
 
-// 页面代码最后改动的时间：模板或回答格式改了，开着的页面就刷新
+// 页面代码最后改动的时间：模板、解析代码或回答格式改了，开着的页面就刷新
 export function codeRev() {
   const m = (f) => { try { return fs.statSync(path.join(HERE, f)).mtimeMs; } catch { return 0; } };
-  return Math.max(m('template.html'), m('answer-spec.md'), m('home.html'));
+  return Math.max(m('template.html'), m('answer-spec.md'), m('home.html'), m('answer-parse.js'));
 }
 
-// 首页用：每个学习项目的标题、问了几个问题、最后问的是什么、什么时候
+// ---------- 首页用：项目列表和思维模型 ----------
+// 首页每 4 秒问一次。读过的 JSON 按文件的修改时间和大小记着，没变的不再读、不再解析；目录扫一遍，两样一起算
+const CACHE = new Map(); // 文件 → { m, size, v }
+export const cacheStats = { parsed: 0 };
+function readCached(f) {
+  let st;
+  try { st = fs.statSync(f); } catch { CACHE.delete(f); return null; }
+  const c = CACHE.get(f);
+  if (c && c.m === st.mtimeMs && c.size === st.size) return c.v;
+  const v = readJson(f);
+  cacheStats.parsed++;
+  CACHE.set(f, { m: st.mtimeMs, size: st.size, v });
+  return v;
+}
 const topicDirs = (root) => { try { return fs.readdirSync(root).filter((d) => SLUG.test(d) && fs.existsSync(path.join(root, d, 'topic.json'))); } catch { return []; } };
 function readQAs(root, slug) {
-  try {
-    return fs.readdirSync(path.join(root, slug, 'data', 'qa')).filter((n) => n.endsWith('.json'))
-      .map((n) => readJson(path.join(root, slug, 'data', 'qa', n))).filter((q) => q && str(q.q));
-  } catch { return []; /* 还没有问答 */ }
+  const d = path.join(root, slug, 'data', 'qa');
+  let names = [];
+  try { names = fs.readdirSync(d).filter((n) => n.endsWith('.json')); } catch { return []; /* 还没有问答 */ }
+  return names.map((n) => readCached(path.join(d, n))).filter((q) => q && str(q.q));
 }
-export function listTopics(root) {
-  return topicDirs(root).map((slug) => {
-    const topic = readJson(path.join(root, slug, 'topic.json')) ?? {};
-    const qas = readQAs(root, slug);
-    qas.sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
+
+// topics：每个学习项目的标题、问了几个问题、最后问的是什么、什么时候。
+// models：学习者在复述页里收进来的思维模型（图上记着 kept），所有项目的，最近收的在前；
+// seen 是那一页复述最后一次说话的时间（「久未复习」按它排）
+export function homeIndex(root) {
+  const topics = [];
+  const models = [];
+  const live = new Set();
+  for (const slug of topicDirs(root)) {
+    const tf = path.join(root, slug, 'topic.json');
+    live.add(path.join(root, slug));
+    const topic = readCached(tf) ?? {};
+    const qas = readQAs(root, slug).slice().sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
     // 复述页里说的话不算问题；什么时候用过，复述也算。课程项目里预先放好的笔记（带 lesson）不算问题
     const retold = new Set(qas.filter((q) => q.retell && q.thread).map((q) => q.thread));
     const asked = qas.filter((q) => !retold.has(q.thread) && !q.lesson);
     const last = asked[asked.length - 1];
-    return {
+    const title = str(topic.title) ? topic.title : slug;
+    topics.push({
       slug,
-      title: str(topic.title) ? topic.title : slug,
+      title,
       scope: str(topic.scope) ? topic.scope : '',
       count: asked.length,
       last: last ? last.q : '',
@@ -59,24 +82,24 @@ export function listTopics(root) {
       preparing: !!topic.preparing,
       // 课程项目：属于哪门课、第几集。首页把同一门课的几集收成一张卡片，点进去是这门课的页
       course: topic.course && str(topic.course.name) ? { id: str(topic.course.id) ? topic.course.id : topic.course.name, name: topic.course.name, no: topic.course.no, total: topic.course.total, teacher: topic.course.teacher || '', duration: topic.course.duration || '' } : null,
-    };
-  }).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-}
-
-// 首页用：学习者在复述页里收进来的思维模型（图上记着 kept），所有项目的，最近收的在前
-export function listModels(root) {
-  const out = [];
-  for (const slug of topicDirs(root)) {
-    const topic = readJson(path.join(root, slug, 'topic.json')) ?? {};
-    for (const qa of readQAs(root, slug)) {
+    });
+    const seen = {};
+    for (const q of qas) if (q.thread && String(q.at ?? '') > (seen[q.thread] || '')) seen[q.thread] = String(q.at);
+    for (const qa of qas) {
       arr(qa.blocks).forEach((b, i) => {
         if (b?.t !== 'view' || b.kind !== 'draw' || !str(b.kept) || !str(b.svg)) return;
-        out.push({ slug, project: str(topic.title) ? topic.title : slug, qa: qa.id, thread: qa.thread || '', i, title: str(b.title) ? b.title : '', alt: str(b.alt) ? b.alt : '', svg: b.svg, at: b.kept });
+        models.push({ slug, project: title, qa: qa.id, thread: qa.thread || '', i, title: str(b.title) ? b.title : '', alt: str(b.alt) ? b.alt : '', svg: b.svg, at: b.kept, seen: [b.kept, seen[qa.thread] || ''].sort().pop() });
       });
     }
   }
-  return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  // 删掉、挪走的项目，缓存里也不留
+  for (const f of CACHE.keys()) if (f.startsWith(root) && ![...live].some((d) => f.startsWith(d + path.sep))) CACHE.delete(f);
+  topics.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  models.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { topics, models };
 }
+export const listTopics = (root) => homeIndex(root).topics;
+export const listModels = (root) => homeIndex(root).models;
 
 // 检查一个项目的 topic.json 和问答。页面会尽量照样显示，这里只给提醒
 const KINDS = ['draw', 'steps', 'tree', 'web', 'flow', 'compare', 'cause', 'analogy', 'layers', 'instance', 'timeline', 'scale', 'formula'];

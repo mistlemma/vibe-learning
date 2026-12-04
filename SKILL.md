@@ -1,65 +1,94 @@
 ---
 name: vibe-learning
-description: 打开 Vibe Learning：一个在本机网页里学东西的小程序，问一句，AI 边讲边画一张图讲给你听。用户说「/vibe-learning」「打开 Vibe Learning」「打开学习页」「我想学 X」「用 Vibe Learning 学 X」「Vibe Learning 怎么用」「更新 Vibe Learning」「让 Vibe Learning 能读我电脑上的文件」「Vibe Learning 打不开 / 报错」「卸载 Vibe Learning」时使用。
+description: Open and manage Vibe Learning, a local web app where you ask a question and an AI tutor answers while drawing a diagram of the idea. Use only when the user names Vibe Learning explicitly, in English or Chinese, for example "/vibe-learning", "open Vibe Learning", "learn X with Vibe Learning", "how do I use Vibe Learning", "update / fix / uninstall Vibe Learning", "let Vibe Learning read my files", 「打开 Vibe Learning」「用 Vibe Learning 学 X」「Vibe Learning 打不开」「卸载 Vibe Learning」.
 ---
 
 # Vibe Learning
 
-这个 skill 所在的文件夹（上面写的 Base directory，一般是 `~/.claude/skills/vibe-learning`）就是整个程序。学是在浏览器的网页里学，Claude Code 只负责打开、更新、修问题。跟用户说话用中文、用大白话，不讲技术细节，除非他问。
+The folder this skill lives in (the Base directory above, usually `~/.claude/skills/vibe-learning`) is the whole app. Learning happens in a browser page; Claude Code only opens, updates and repairs it. Below, `$VL` means that folder.
 
-下面的命令里，`$VL` 指这个文件夹。
+Speak the user's language: reply in Chinese if they wrote in Chinese, in English if they wrote in English. Keep it plain and short, and skip technical details unless they ask.
 
-## 打开
+## Open
 
 ```
 open -a "Vibe Learning"
 ```
 
-它会在后台开好本机服务（`http://127.0.0.1:4178`），再在浏览器里打开首页。找不到这个应用，运行 `node "$VL/setup.mjs"` 重新做图标、打开首页（没有 `node` 命令，就用 `~/.vibe-learning/_node/bin/node`）。
+This starts the local service in the background (`http://127.0.0.1:4178`) and opens the home page in the browser. If the app is missing, run `node "$VL/setup.mjs"` to rebuild the icon and open the home page. If there is no `node` on PATH, use `~/.vibe-learning/_node/bin/node`.
 
-打开以后，用一两句话告诉他首页在浏览器里开好了。他是第一次用、或者问怎么用，照下面「怎么用」讲给他。
+Then tell the user in a sentence or two that the home page is open. If it is their first time, or they ask how it works, explain it with "How to use it" below.
 
-## 我想学 X
+## Learn something ("learn X with Vibe Learning")
 
-先照「打开」把服务开起来，等 `curl -s --noproxy '*' http://127.0.0.1:4178/__vl` 有回应，再替他开一个项目（`<他的原话>` 照原样放进 JSON）：
+Start a project with the user's exact words as the first question. Pass the text through stdin so quotes and newlines survive:
 
 ```
-curl -s --noproxy '*' -X POST -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:4178' -d '{"q":"<他的原话>"}' http://127.0.0.1:4178/api/new
+node "$VL/serve.mjs" new --stdin <<'EOF'
+<the user's words, verbatim>
+EOF
 ```
 
-拿到 `slug` 后运行 `open "http://127.0.0.1:4178/<slug>/?ask=<他的原话，URL 编码>"`，页面会自己开始回答这句话。告诉他回答在浏览器里。
+The command starts the service if needed, creates the project, prints its URL and opens it. The page answers the first question by itself. Tell the user the answer is coming in the browser.
 
-## 怎么用（讲给他听）
+## How to use it (tell the user)
 
-- 在首页写一句想学的东西，按回车。AI 一边讲一边画图；有先后的事，图会分几页，点「下一步」往下翻。
-- 哪一段没看懂，用鼠标选中它，点「问 Claude」，问答会挂在旁边；还能在旁边接着追问，或者点开成一整页。
-- 想看看自己懂没懂：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍，AI 会把他讲的画出来、帮他改对。改好的图能收进首页的「思维模型」。
-- 用的是他自己 Claude Code 的额度，每个回答用 Opus，比平时聊天花得多。学习记录只存在这台电脑的 `~/.vibe-learning/` 里。
+- Type what you want to learn on the home page and press Enter. The AI explains while it draws; step-by-step pictures have a pager, and the ← → keys also flip pages.
+- Select any passage you don't understand and click "问 Claude". The Q&A opens beside it; you can keep asking there or expand it into a full page.
+- Hover over an answer to retry it or delete it. Use the download icon on a picture to save it as an SVG file.
+- To check your understanding, click the retell icon at the top right of an answer and explain it in your own words. The AI draws your version and corrects it. You can keep the corrected picture in "思维模型" on the home page and come back to retell it later.
+- "资料" in the top bar lists the notes the AI saved for this project. "来源" lists the project's sources; local folders the AI suggested are only read after you allow them there.
+- Answers use the user's own Claude Code quota (Opus by default), which costs more than ordinary chat. Learning records stay on this machine in `~/.vibe-learning/`.
 
-## 更新
+## Settings
+
+Everything lives in `~/.vibe-learning/`. Edit the JSON by hand. When a file already has other keys, add or change only the key in question.
+
+**`profile.json`** describes the learner to the tutor, e.g. `{"learner": "Knows Python, new to networking. Prefers concrete examples."}`.
+
+**`settings.json`** controls models, limits and file access. All keys are optional:
+
+| Key | Meaning | Default |
+|-----|---------|---------|
+| `model`, `effort` | Model and effort for answers | `opus`, `high` |
+| `cardModel`, `cardEffort` | For the short answers in side cards | same as `model`/`effort` |
+| `prepareModel`, `prepareEffort` | For setting up a new project | same as `model`/`effort` |
+| `timeoutMs` | Stop an answer that runs longer than this | `300000` (5 min) |
+| `maxRuns` | Answers that may run at the same time | `4` |
+| `readDirs` | Extra folders every project may read, e.g. `["~/code/my-app"]` | none |
+| `readAnywhere` | Let the tutor read any file on the machine | `false` |
+| `env` | Extra environment variables for `claude`, e.g. a proxy or API base URL | none |
+
+`effort` is one of `low`, `medium`, `high`, `xhigh`, `max`. Changes apply from the next question.
+
+### Letting it read files on this computer
+
+By default the tutor reads only the project's own folder, plus local sources the learner allowed under "来源". Two wider options exist:
+
+- **`readDirs`** adds specific folders. The service refuses `/`, the home folder itself and secret folders such as `~/.ssh`, `~/.aws`, `~/.gnupg` and `~/.claude`.
+- **`readAnywhere: true`** lets it read every file except those secret folders. Before turning it on, tell the user plainly: the tutor can then read any file on this computer, and it also browses the web. A web page could hide instructions that trick it into reading private files, and **anything it reads could be sent out over the network**. Only set it after they agree. To turn it off, remove the key.
+
+## Update
 
 ```
 bash "$VL/install.sh"
 ```
 
-会下载最新版、重新做图标、重启服务，学习记录不动。跑完把最后那段「装好了」的话照着告诉他。
+This downloads the latest version, rebuilds the icon and restarts the service; learning records are untouched. Pass on the "installed" message it prints at the end.
 
-## 让它能读电脑上的文件
+## Troubleshooting
 
-页面上的 AI 默认只读得到每个学习项目自己的文件夹。他想让它讲自己电脑上的代码、软件、设置时，先用一句话说清：打开以后它能读这台电脑上的所有文件；它也会上网查资料，网页里万一藏着骗 AI 的话，可能被骗去读私人文件。他同意了，在 `~/.vibe-learning/settings.json` 里写 `{"readAnywhere": true}`（文件已经有别的内容就只加这一项），下一次提问起生效。想关掉，删掉这一项。
+- **Clicking the icon does nothing, or the home page won't load:** run `node "$VL/serve.mjs"` and read what it says. The log is `~/.vibe-learning/server.log`. If the port is taken, tell the user which program holds it.
+- **The page says it can't find the `claude` command:** Claude Code moved or was reinstalled. Run `node "$VL/setup.mjs"` to rebuild the icon.
+- **The page says "not logged in":** have the user run `claude` in a terminal and log in.
+- **The page says it can't reach Claude:** first check that Claude Code works in the terminal. If they need a proxy, have them turn it on. A proxy set in `~/.zshrc` is picked up each time the icon is clicked, so after changing it run `node "$VL/serve.mjs" stop` and click the icon again. A proxy can also go in `settings.json` under `env`.
+- **Usage limit reached:** wait until the quota resets.
+- **An answer timed out:** it was saved as far as it got. Retry it, or raise `timeoutMs`.
 
-## 出问题
+## Uninstall
 
-- **点图标没反应、首页打不开**：运行 `node "$VL/serve.mjs"` 看它说什么；日志在 `~/.vibe-learning/server.log`。端口被占了，告诉他是哪个程序占的。
-- **页面上说「找不到 claude 命令」**：Claude Code 换了位置或者重装过，运行 `node "$VL/setup.mjs"` 重新做图标。
-- **页面上说「没有登录」**：让他在终端运行 `claude`，照提示登录。
-- **页面上说「连不上 Claude」**：先看终端里的 Claude Code 能不能用。他上网要开代理的话，让他打开代理；代理写在 `~/.zshrc` 里的，图标每次打开会自己读到，改过代理要重新点一下图标（服务已经开着的，先运行 `node "$VL/serve.mjs" stop`）。
-- **用量到上限**：等额度恢复再问。
+Run `node "$VL/serve.mjs" stop`, then remove `Vibe Learning.app` from Applications, the "Vibe Learning" shortcut on the Desktop, the `$VL` folder, and `~/.vibe-learning/_node/` (the bundled Node.js, if the installer downloaded one). Learning records are in `~/.vibe-learning/`; ask the user whether to delete them.
 
-## 卸载
+## Changing it
 
-先 `node "$VL/serve.mjs" stop`，再删掉「应用程序」里的 `Vibe Learning.app`、桌面上的「Vibe Learning」快捷方式和 `$VL` 这个文件夹。学习记录在 `~/.vibe-learning/`，要不要删问他。
-
-## 改它
-
-想改页面、回答的样子，或者换成别的 AI，在 `$VL` 里开一个 Claude Code 会话，先读 `AGENTS.md`。
+To change the pages, the answer style, or the AI behind it, open a Claude Code session in `$VL` and read `AGENTS.md` first.
