@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { reviewOf, isDue } from './memory.mjs';
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SLUG = /^[a-z0-9][a-z0-9-]*$/;
@@ -15,9 +16,11 @@ export const embed = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/
 export const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // 学习页：模板 + 这个项目的 topic.json + 解析回答的代码（answer-parse.js，服务存盘也用它）。
-// 回答格式（answer-spec.md）不再放进页面：服务把它放进 AI 的系统提示词
-export function renderTopic(dir) {
-  const topic = readJson(path.join(dir, 'topic.json'));
+// 回答格式（answer-spec.md）不再放进页面：服务把它放进 AI 的系统提示词。
+// patch：检查用（check.mjs），给项目临时添几个字段，不写回文件
+export function renderTopic(dir, patch) {
+  const raw = readJson(path.join(dir, 'topic.json'));
+  const topic = raw && patch ? { ...raw, ...patch } : raw;
   if (!topic) return null;
   const template = fs.readFileSync(path.join(HERE, 'template.html'), 'utf8');
   const parse = fs.readFileSync(path.join(HERE, 'answer-parse.js'), 'utf8');
@@ -47,6 +50,8 @@ function readCached(f) {
   CACHE.set(f, { m: st.mtimeMs, size: st.size, v });
   return v;
 }
+// 服务自己刚改过的文件（评了复习分）：不等修改时间，下次直接重读
+export const invalidate = (f) => CACHE.delete(f);
 const topicDirs = (root) => { try { return fs.readdirSync(root).filter((d) => SLUG.test(d) && fs.existsSync(path.join(root, d, 'topic.json'))); } catch { return []; } };
 function readQAs(root, slug) {
   const d = path.join(root, slug, 'data', 'qa');
@@ -57,7 +62,8 @@ function readQAs(root, slug) {
 
 // topics：每个学习项目的标题、问了几个问题、最后问的是什么、什么时候。
 // models：学习者在复述页里收进来的思维模型（图上记着 kept），所有项目的，最近收的在前；
-// seen 是那一页复述最后一次说话的时间（「久未复习」按它排）
+// seen 是那一页复述最后一次说话的时间；review 是盲测复习的进度（没复习过的，收进来一天后到期），due 是现在该不该复习；
+// ask 是那一页复述的原问题（盲测时只露它和标题）；states 是一张图的几种状态（只露第一种）
 export function homeIndex(root) {
   const topics = [];
   const models = [];
@@ -85,10 +91,16 @@ export function homeIndex(root) {
     });
     const seen = {};
     for (const q of qas) if (q.thread && String(q.at ?? '') > (seen[q.thread] || '')) seen[q.thread] = String(q.at);
+    const byId = new Map(qas.map((q) => [q.id, q]));
+    const head = {};
+    for (const q of qas) if (q.thread && q.retell && !head[q.thread]) head[q.thread] = q;
     for (const qa of qas) {
       arr(qa.blocks).forEach((b, i) => {
         if (b?.t !== 'view' || b.kind !== 'draw' || !str(b.kept) || !str(b.svg)) return;
-        models.push({ slug, project: title, qa: qa.id, thread: qa.thread || '', i, title: str(b.title) ? b.title : '', alt: str(b.alt) ? b.alt : '', svg: b.svg, at: b.kept, seen: [b.kept, seen[qa.thread] || ''].sort().pop() });
+        const review = reviewOf(b);
+        const src = head[qa.thread] && byId.get(head[qa.thread].retell?.qa);
+        models.push({ slug, project: title, qa: qa.id, thread: qa.thread || '', i, title: str(b.title) ? b.title : '', alt: str(b.alt) ? b.alt : '', svg: b.svg, at: b.kept, seen: [b.kept, seen[qa.thread] || ''].sort().pop(),
+          ask: src && str(src.q) ? src.q : str(qa.q) ? qa.q : '', review, due: isDue(review), ...(Array.isArray(b.states) ? { states: b.states.filter(str).slice(0, 4) } : {}) });
       });
     }
   }
@@ -155,7 +167,10 @@ function checkBlock(b, at, warnings) {
     else if (!/viewBox=/.test(svg)) bad(where + 'svg 要写 viewBox');
     if (String(svg ?? '').length > 30000) bad(where + 'svg 太大了（超过 30KB）');
   };
-  if (k === 'draw') svgOk(b.svg, '');
+  if (k === 'draw') {
+    svgOk(b.svg, '');
+    checkStates(b, bad);
+  }
   if (k === 'steps') {
     const n = list(b.steps).length;
     if (n < 2) bad('steps 至少两步');
@@ -196,4 +211,22 @@ function checkBlock(b, at, warnings) {
   if (k === 'timeline' && !list(b.events).length) bad('events 不能为空');
   if (k === 'scale' && !list(b.items).every((it) => Number.isFinite(Number(it?.value)))) bad('items 的 value 要是数字');
   if (k === 'formula' && !str(b.tex)) bad('要有 tex');
+}
+
+// 一张图的几种状态（参数对比条）：states 是 2 到 4 个短名，图里各状态的东西标 data-state="0"、"1"、"0,2"（从 0 数），不标的是共用的底图
+function checkStates(b, bad) {
+  const marks = [...String(b.svg ?? '').matchAll(/data-state=(?:"([^"]*)"|'([^']*)')/g)].map((m) => m[1] ?? m[2]);
+  if (b.states == null) {
+    if (marks.length) bad('图里标了 data-state，却没写 states（几种状态的名字）');
+    return;
+  }
+  const n = Array.isArray(b.states) ? b.states.length : 0;
+  if (n < 2 || n > 4 || !b.states.every((x) => str(x))) { bad('states 要是 2 到 4 个短名'); return; }
+  if (b.states.some((x) => x.length > 12)) bad('states 的名字太长了（12 个字以内）');
+  if (!marks.length) { bad('写了 states，图里却没有标 data-state，切换时图不会变'); return; }
+  for (const v of marks) {
+    const ks = v.split(',').map((x) => x.trim());
+    if (!ks.every((x) => /^\d+$/.test(x))) bad(`data-state「${v}」只能写成「0」或「0,2」`);
+    else if (ks.some((x) => +x >= n)) bad(`data-state「${v}」超出了 0 到 ${n - 1}`);
+  }
 }

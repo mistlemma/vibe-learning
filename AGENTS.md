@@ -1,82 +1,112 @@
-# Vibe Learning：给维护它的 AI 看
+# Vibe Learning: notes for the AI that maintains it
 
-新开一个会话，先读这一页：产品是什么、怎么运转、改东西要守的规矩。在这个目录里开会话，Claude Code 会自动读到它（`CLAUDE.md` 引用了它），Codex 也会读。给人看的说明在 `README.md`；页面和回答为什么是现在这样，在 `docs/design.md`。
+Read this page first in every new session. It covers what the product is, how it runs, and the rules for changing it. Claude Code reads it automatically when a session starts in this directory (`CLAUDE.md` points to it), and Codex reads it too. The human-facing guide is `README.md`; the reasons the pages and answers look the way they do are in `docs/design.md`.
 
-**本机如果有 `local/` 文件夹**（不进 git），里面是维护者自己的笔记，先读 `local/NOTES.md`，它补充、也优先于这一页。
+**If there is a `local/` folder on this machine** (not tracked by git), it holds the maintainer's own notes. Read `local/NOTES.md` first; it adds to this page and takes precedence over it.
 
-学习者用中文，回复也用中文，用大白话，少用缩写和行话。
+The learner (the user you work with) writes in Chinese. Reply in Chinese, in plain words, with few abbreviations or jargon.
 
-## 一分钟了解
+Language of the repo: code comments and UI strings stay in Chinese. Docs (`README.md`, `AGENTS.md`, `schema.md`, `docs/`, `answer-spec.md`, `topic-spec.md`, `SKILL.md`) are in English.
 
-一个在自己电脑上运行的学习小产品。学习者在首页写一句想学的，AI 回答，每个回答配一张 AI 自己画的图（SVG），帮他在脑子里搭起模型；讲的是有先后的事，这张图分几页亮出来，边讲边画：每页出一个变化，讲它的话就画在图里、挨着它（`answer-spec.md`「一步步翻」）。回答里哪段没懂，选中它接着问，问答挂在旁边的备注里，备注还能展开成整页；左边的目录、顶上的地图记着一路是怎么问下来的。想检查自己懂没懂，点白框右上角的图标开一页复述，用自己的话讲，AI 把他讲的模型画出来、和正确的对比、改正；改好的图可以收进首页的「思维模型」。
+## One-minute overview
+
+A small learning app that runs on the learner's own computer. The learner types what they want to learn on the home page and the AI answers. Every answer comes with a figure the AI draws itself (SVG) to help them build a mental model. When the subject has an order, the figure is revealed page by page while it is explained: each page shows one change, and the sentence explaining it is drawn inside the figure next to it ("Step through (steps)" in `answer-spec.md`). If part of an answer is unclear, the learner selects it and asks about it; that Q&A goes into a note beside the answer, and notes can expand into full pages. The table of contents on the left and the map at the top record how the questions grew. To check understanding, the learner clicks the icon at the top right of an answer box to open a retelling page and explains it in their own words; the AI draws the model they described, compares it with the correct one and fixes it. Corrected figures can be kept as mental models on the home page, where they come back for blind spaced review.
 
 ```
-浏览器里的页面  ⇄  serve.mjs（本机服务，127.0.0.1:4178）  ⇄  claude -p（学习者自己的 Claude Code 登录和额度）
-                         │
-                  ~/.vibe-learning/<项目>/：topic.json、data/qa/<id>.json、files/
+Page in the browser  ⇄  serve.mjs (local service, 127.0.0.1:4178)  ⇄  claude -p (the learner's own Claude Code login and quota)
+                                  │
+                   ~/.vibe-learning/<project>/: topic.json, data/qa/<id>.json, files/
 ```
 
-- **装**：`install.sh` 把这个文件夹放到 `~/.claude/skills/vibe-learning/`（它本身就是一个 Claude Code skill，`SKILL.md` 在根目录），没有合适的 Node 就下载一份放进 `~/.vibe-learning/_node/`，再运行 `setup.mjs`：做 Mac 图标、桌面放快捷方式、打开首页。再运行一次 `install.sh` 就是更新。
-- **打开**：点「Vibe Learning」图标，或者 `node serve.mjs`，两者一样：服务没开就在后台开起来，再在浏览器里打开首页 `http://127.0.0.1:4178/`。服务一直开到关机。在 Claude Code 里打 `/vibe-learning` 也行（照 `SKILL.md` 打开图标）。
-- **开新项目**：首页写一句话 → `POST /api/new` 建好 `<项目>/topic.json`（带 `preparing`，第一个问题存在 `pendingAsk`，多长都行）→ 页面跳到 `/<项目>/`，看到 `pendingAsk` 就自己开始回答这句话（服务开始回答时把它去掉，刷新不会再问一次；老的 `?ask=` 还认）。命令行里 `node serve.mjs new --stdin`（或 `new "<问题>"`）做同一件事，`SKILL.md` 用它。同时服务在后台（`prepareTopic`）照 `topic-spec.md` 让 AI 起标题、写底稿、找资料、想几个接着问的问题，写回 `topic.json`；页面发现它变了，不刷新就换上新标题。
-- **提问**：`answer-spec.md` 全文放在系统提示里（`--system-prompt`，每次一样，能被缓存）。`template.html` 里的 `buildPrompt()` 只拼这一次会变的材料，每样包在一个标签里：`<learner>`、`<topic>`、`<sources>`、`<brief>`、`<course>`、`<retell>`、`<chain>`（这一页怎么一路长出来的）、`<retell_notes>`（最近复述里暴露的偏差）、`<recent_qa>`（最近 5 个问答，带图上的字）、`<card>`、`<question>`。发到 `api/ask`，服务（`runs.mjs`）用 `agent.mjs` 的 `startAgent()` 起 `claude -p`（默认 Opus、思考力度 high，`settings.json` 可改）。
-- **回答由服务托管**：回答是一行一个 JSON（文字块、图块、预测题），服务边收边转给页面；页面断开、刷新、关掉都不影响，写完由服务解析（`answer-parse.js`，页面和服务共用一份）、原子写成 `data/qa/<id>.json`。`api/rev` 带着还在写的回答（`runs`），页面打开时用 `api/run-stream?id=` 接着看；只有 `POST api/cancel`（页面上的停止）会停。超时（默认 5 分钟）先 SIGTERM 再 SIGKILL，写出几块的照样存下、标 `interrupted`；同时最多跑 `maxRuns` 个。
-- **AI 能碰什么**：能上网查；默认只读得到这个项目的文件夹、学习者在「来源」里允许过的路径（开题的 AI 找的本机路径写成 `approved: false`，要他点允许）、`settings.json` 的 `readDirs`；`/`、家目录本身和密钥目录一律不给。`readAnywhere: true` 时整台电脑都读得到，但 `~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.claude` 等始终用 `--disallowedTools` 挡着。只能往项目的 `files/` 里写；不能运行命令。见 `agent.mjs` 的 `CLAUDE_TOOLS`、`SENSITIVE`、`DENY`。
-- **页面的安全**：学习页和首页都带 CSP（脚本只认每次响应的 nonce 和 `/_vendor/`，图片、字体、请求只许本机），AI 画的 SVG 和 Markdown 用 DOMPurify 清理，外链图片去掉，CSS 里的 `url(`、`image-set(`（转义、注释、空白绕不过去）也去掉。
-- **页面自己更新**：开着的页面每两秒问一次 `api/rev`。`template.html`、`home.html`、`answer-spec.md` 改了就刷新；`topic.json` 变了就重新取项目信息。
+- **Install**: `install.sh` puts this folder at `~/.claude/skills/vibe-learning/` (it is itself a Claude Code skill, with `SKILL.md` at the root), downloads Node into `~/.vibe-learning/_node/` if no suitable one is found, then runs `setup.mjs`: builds the Mac app icon, puts a shortcut on the desktop, opens the home page. Running `install.sh` again updates it.
+- **Open**: click the "Vibe Learning" icon, or run `node serve.mjs`; both do the same thing. If the service isn't running, it starts in the background, then the home page `http://127.0.0.1:4178/` opens in the browser. The service runs until shutdown. Typing `/vibe-learning` in Claude Code also works (it follows `SKILL.md` to open the app).
+- **New project**: the learner types a sentence on the home page → `POST /api/new` creates `<project>/topic.json` (with `preparing`, and the first question stored in `pendingAsk`, any length) → the page goes to `/<project>/`, sees `pendingAsk` and starts answering it (the service removes it when the answer starts, so a refresh doesn't ask again; the old `?ask=` still works). Files attached on the home page and URLs in the question become learner sources (see `schema.md`, "Learner materials"). On the command line, `node serve.mjs new --stdin` (or `new "<question>"`) does the same; `SKILL.md` uses it. Meanwhile the service (`prepareTopic`) has an AI follow `topic-spec.md` to pick a title, write a brief, find sources and suggest follow-up questions, and writes them back to `topic.json`. Its prompt carries `<learner>`, `<first_question>`, `<materials>` (learner files and URLs, when any) and `<known_models>` (up to 20 of the most recent kept models from other projects). The page notices the change and swaps in the new title without a refresh.
+- **Asking**: the full `answer-spec.md` goes in the system prompt (`--system-prompt`, identical every time, so it can be cached). `buildPrompt()` in `template.html` assembles only the material that changes this time, each piece in its own tag: `<learner>`, `<topic>`, `<sources>`, `<brief>`, `<course>`, `<retell>`, `<chain>` (how this page grew), `<retell_notes>` (misunderstandings from recent retellings), `<ledger>` (what the learner has mastered, their misconceptions, metaphors in use), `<recent_qa>` (the last 5 Q&As, with the text in their figures), `<challenge>` (a transfer challenge: the gist of the answer being tested), `<guide>` (`predict_first` when Predict first is on), `<last_turn>` (whether the previous turn was a transfer challenge or a predict turn, so this message is read as the learner's reasoning or guess; omitted on transfer turns), `<card>`, `<question>`. Empty tags are left out. The prompt goes to `api/ask`; the service (`runs.mjs`) starts `claude -p` via `startAgent()` in `agent.mjs` (Opus at high effort by default, configurable in `settings.json`).
+- **The service owns each answer**: the answer is one JSON object per line (text blocks, figure blocks, prediction questions, and an optional hidden ledger line). The service forwards it to the page as it arrives. Disconnecting, refreshing or closing the page has no effect; when the answer is done, the service parses it (`answer-parse.js`, shared by page and service), writes `data/qa/<id>.json` atomically, then merges any ledger line into `topic.json`. `api/rev` includes answers still being written (`runs`), and a reopened page resumes with `api/run-stream?id=`. Only `POST api/cancel` (the Stop button) stops an answer. On timeout (5 minutes by default) it sends SIGTERM, then SIGKILL; whatever blocks were written are saved and marked `interrupted`. At most `maxRuns` answers run at once.
+- **What the AI can touch**: it can search the web. By default it can read only this project's folder, paths the learner allowed under Sources (local paths found by the prep AI are written as `approved: false` and need the learner's Allow), and `readDirs` from `settings.json`. `/`, the home directory itself and secret directories are always refused. With `readAnywhere: true` the whole disk is readable, but `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.claude` and the like stay blocked through `--disallowedTools`. It can write only into the project's `files/` and cannot run commands. See `CLAUDE_TOOLS`, `SENSITIVE` and `DENY` in `agent.mjs`.
+- **Page security**: the learning page and home page send a CSP (scripts only with the per-response nonce or from `/_vendor/`; images, fonts and requests only from the local service). SVG and Markdown from the AI are cleaned with DOMPurify, external images are removed, and CSS `url(` and `image-set(` are stripped too (escapes, comments and whitespace can't sneak them through). Non-GET requests must come from a local Origin, and every request must have a local Host.
+- **Pages update themselves**: an open page polls `api/rev` every two seconds. It reloads when `template.html`, `home.html`, `answer-spec.md` or `answer-parse.js` changes, and refetches the project when `topic.json` changes.
 
-## 换成别的 AI（Codex 等）
+## Switching to another AI
 
-只有 `agent.mjs` 的 `startAgent()` 在调 `claude -p`：输入是一段文字（提示词），输出要边写边交出文字（`onDelta`），查资料时报个状态（`onStatus`），最后给出全文。换成别的命令行 AI，改这一个函数，再照 `CLAUDE_TOOLS` 的意思给它同样的权限（能上网、只读项目文件夹、只写 `files/`、不能运行命令）。画图的质量要实际问几个问题看看，回答格式在 `answer-spec.md`。
+Only `startAgent()` in `agent.mjs` calls `claude -p`. Its input is one block of text (the prompt). Its output must stream text as it is written (`onDelta`), report status while looking things up (`onStatus`), and finally return the full text. To switch to Codex or another command-line AI, change this one function and give the new AI the same permissions that `CLAUDE_TOOLS` describes (web access, read-only access to the project folder, writes only to `files/`, no commands). Check figure quality by actually asking a few questions; the answer format is in `answer-spec.md`.
 
-## 文件
+## Files
 
-| 文件 | 用途 |
+| File | Purpose |
 |---|---|
-| `SKILL.md` | Claude Code 的 skill（英文写，跟学习者用他的语言说话）：打开、用 Vibe Learning 学 X、设置、更新、能读整台电脑、出问题、卸载。只在明说 Vibe Learning 时触发 |
-| `install.sh` | 安装和更新（Mac）：下载到 `~/.claude/skills/vibe-learning/`、找或下载 Node、运行 `setup.mjs` |
-| `setup.mjs` | 装好以后做的事：检查 Claude Code、做图标、桌面快捷方式、打开首页，最后打印给用户的几句用法 |
-| `serve.mjs` | 本机服务，也是命令行：`node serve.mjs` 打开首页，`node serve.mjs <项目>` 打开某个项目，`new` 开新项目，`stop` 关掉，`run` 前台运行。路由、开题、来源、删除（软删）都在这里 |
-| `agent.mjs` | 起 `claude -p`：参数（模型、权限、系统提示）、超时、并发上限、出错归类（`errorCode`）、`settings.json` |
-| `runs.mjs` | 服务托管的回答：订阅、取消、写完存盘（重试时旧的挪进 `_deleted/`） |
-| `answer-parse.js` | 解析一行一个 JSON 的回答，服务和学习页共用（`render.mjs` 把它嵌进页面） |
-| `render.mjs` | 现场把 `topic.json` 和解析代码填进 `template.html`；首页的项目列表和思维模型（按文件修改时间缓存）；检查一个项目的数据格式 |
-| `template.html` | 学习页，所有项目共用，不为某个项目改它。AI 画的 SVG 在这里清理（去掉脚本和外部资源、给 id 加前缀）后放进页面 |
-| `home.html` | 首页：开新项目、学过的项目、收进来的思维模型 |
-| `answer-spec.md` | 回答格式：页面上的 AI 每次都照它答 |
-| `topic-spec.md` | 开题：新项目建好后，后台的 AI 照它起标题、写底稿、想接着问的问题 |
-| `schema.md` | 数据目录、`topic.json`、`data/qa/` 的格式 |
-| `check.mjs` | `node check.mjs <项目目录>`：查数据格式，再用无头 Chrome 打开学习页，宽屏、中等窗口、大屏、手机各一次，把各项交互都点一遍（用 `window.__VL_STUB` 顶替本机服务） |
-| `test.mjs` | `npm test`：解析、来源、出错归类、缓存这些函数的单元测试，再在临时目录起一个服务、用假的 claude（`VIBE_LEARNING_CLAUDE`）测 CSP、开新项目、来源、删除、资料、回答托管、重试、超时。不花额度 |
-| `e2e.mjs` | `node e2e.mjs <服务地址> <一句话> <截图目录>`：用 Chrome 调试协议按真实时间走一遍「首页写一句话 → 跳进新项目 → 等回答写完」，会真的花一次回答的额度 |
-| `mac/make-app.mjs` | `node mac/make-app.mjs [文件夹]`：做「Vibe Learning.app」，点它等于运行 `node serve.mjs`。应用里记着 node、这个文件夹的位置和做的时候的 PATH；每次打开从登录 shell 里取代理设置交给 claude。名字不要改：改了，用户桌面上的快捷方式会失效 |
-| `mac/icon.svg`、`mac/icon.icns` | 应用的图标。改了 `icon.svg`，用无头 Chrome 截成 1024 的透明 PNG，`sips` 缩成各个尺寸，`iconutil` 生成 `icon.icns`。图里不要自带阴影，系统会加 |
-| `vendor/` | 页面用的开源库（marked、DOMPurify、KaTeX），服务从 `/_vendor/` 发给页面，不从 CDN 取 |
-| `docs/design.md` | 设计记录 |
-| `docs/learning-science.md` | 设计背后的研究证据 |
-| `docs/images/` | `README.md` 里的截图 |
+| `SKILL.md` | The Claude Code skill (written in English; it talks to the learner in their language): open the app, learn X with Vibe Learning, settings, update, whole-disk reading, troubleshooting, uninstall. Triggers only when Vibe Learning is named explicitly |
+| `install.sh` | Install and update (Mac): download to `~/.claude/skills/vibe-learning/`, find or download Node, run `setup.mjs` |
+| `setup.mjs` | Post-install: check Claude Code, build the icon, desktop shortcut, open the home page, print a few usage lines for the user |
+| `serve.mjs` | The local service and the CLI: `node serve.mjs` opens the home page, `node serve.mjs <project>` opens a project, `new` creates a project, `stop` stops the service, `run` runs it in the foreground. Routes, project prep, sources, review grading, ledger updates, export routes and (soft) deletes live here |
+| `agent.mjs` | Starts `claude -p`: arguments (model, permissions, system prompt), timeout, concurrency limit, error classification (`errorCode`), `settings.json` |
+| `runs.mjs` | Service-owned answers: subscribe, cancel, save when done (on retry the old copy goes to `_deleted/`), then merge the answer's ledger line |
+| `answer-parse.js` | Parses the one-JSON-per-line answers; shared by the service and the learning page (`render.mjs` embeds it in the page). `ledgerOf` reads the hidden ledger line; `keepBlocksText` keeps it |
+| `render.mjs` | Fills `topic.json` and the parser into `template.html` per request; the home page's project list and mental models (cached by file mtime; models carry `review`, `due`, `ask`, `states`); `checkTopic` validates a project's data format, including `states` |
+| `memory.mjs` | Pure functions for memory: review intervals (`INTERVALS`, `reviewOf`, `isDue`, `nextReview`) and ledger cleaning and merging (`cleanLedger`, `mergeLedger`) |
+| `materials.mjs` | Learner materials for new projects: attachment validation (`attachments`), safe file names (`attachName`, `freeName`), URL extraction from the first question (`urlsIn`) |
+| `export.mjs` | Export: Obsidian-style Markdown for a project or one model, SVG cleaning and per-state SVGs, vault path checks (`vaultDir`), vault writes (`writeVault`) |
+| `template.html` | The learning page, shared by all projects; never edit it for one project. SVG from the AI is cleaned here (scripts and external resources removed, ids prefixed) before it goes into the page |
+| `home.html` | Home page: new project (with attachments), past projects, kept mental models with blind review |
+| `answer-spec.md` | `# Answer format`: the in-page AI follows it on every answer |
+| `topic-spec.md` | `# Start a learning project`: after a project is created, the background AI follows it to pick a title, write the brief and suggest follow-up questions |
+| `schema.md` | Data directory, `topic.json`, `data/qa/` formats |
+| `check.mjs` | `node check.mjs <project dir>`: validates the data format, then opens the learning page in headless Chrome at wide, medium, large and phone sizes and clicks through every interaction (`window.__VL_STUB` stands in for the local service) |
+| `check-more.mjs` | Used by `check.mjs`, not run on its own: headless-Chrome checks for the round-2 features (states, Predict first, transfer challenge, ledger dialog, export on the learning page; blind review on the home page) and their sample data |
+| `check-fixtures.mjs` | Sample Q&As for `check.mjs` (one answer using all 11 figure kinds, notes, a retelling, a delete pair). Loaded only into the page headless Chrome opens, never written to a project |
+| `test.mjs` | `npm test`: unit tests for parsing, sources, error classification and caching, then a service in a temp directory with a fake claude (`VIBE_LEARNING_CLAUDE`) to test CSP, new projects, sources, deletes, files, service-owned answers, retry, timeout, plus review grading, transfer and predict meta, the ledger, materials and export. Costs no quota |
+| `e2e.mjs` | `node e2e.mjs <service URL> <sentence> <screenshot dir>`: drives "type a sentence on the home page → land in the new project → wait for the answer" in real time over the Chrome DevTools Protocol. Spends one real answer's quota |
+| `mac/make-app.mjs` | `node mac/make-app.mjs [folder]`: builds "Vibe Learning.app", which runs `node serve.mjs` when clicked. The app stores the node path, this folder's location and the PATH at build time; on each launch it takes proxy settings from a login shell and passes them to claude. Don't rename it: that would break the user's desktop shortcut |
+| `mac/icon.svg`, `mac/icon.icns` | The app icon. After changing `icon.svg`, screenshot it with headless Chrome as a 1024 px transparent PNG, scale it to each size with `sips`, and build `icon.icns` with `iconutil`. Don't draw a shadow; macOS adds one |
+| `vendor/` | Open-source libraries the page uses (marked, DOMPurify, KaTeX), served from `/_vendor/` by the service, never from a CDN |
+| `docs/design.md` | Design notes |
+| `docs/learning-science.md` | Research evidence behind the design |
+| `docs/images/` | Screenshots used in `README.md` |
 
-服务固定在 `127.0.0.1:4178`（`VIBE_LEARNING_PORT` 可改），数据目录 `~/.vibe-learning/`（`VIBE_LEARNING_HOME` 可改），见 `schema.md`。`serve.mjs`、`render.mjs` 改过以后再运行 `node serve.mjs`，会自动重启服务；`template.html`、`home.html`、`answer-spec.md` 改了不用重启，开着的页面两秒内自己刷新。
+The service listens on `127.0.0.1:4178` (change with `VIBE_LEARNING_PORT`); the data directory is `~/.vibe-learning/` (change with `VIBE_LEARNING_HOME`); see `schema.md`. After changing `serve.mjs`, `render.mjs`, `agent.mjs`, `runs.mjs`, `answer-parse.js`, `memory.mjs`, `export.mjs` or `materials.mjs`, run `node serve.mjs` again and it restarts the service automatically. Changes to `template.html`, `home.html` and `answer-spec.md` need no restart; open pages reload within two seconds.
 
-## 改东西
+## Routes
 
-- 对页面有意见，改 `template.html`；要改回答格式，改 `answer-spec.md`；改了数据结构，同时改 `schema.md`。改完对每个项目跑 `check.mjs`，有新交互就在 `check.mjs` 里加一项检查，并确认改之前的版本过不了这项检查。
-- 想要的是少。加功能前先问学习者；页面上不放操作说明类的文字。`docs/design.md` 里记着试过、去掉了的东西。
-- 回答格式和发给 AI 的材料里，不写要不要读文件、要不要上网查，让它自己安排。
-- 改了 `serve.mjs` 或 `render.mjs`，服务又正开着（`curl --noproxy '*' 127.0.0.1:4178/__vl` 有回应、`code` 和现在的文件对不上），改完重启一次：打开「Vibe Learning」应用（`open -a "Vibe Learning"`），它发现代码变了会自己重启。页面会自己刷新，服务不会。
-- 只在本地提交 git，推送前问学习者。提交说明、代码注释、文档会公开，不写学习者个人的事和他的原话。
-- 定下来的设计决定，写进 `docs/design.md`，写清原因。
+All on `127.0.0.1:4178`. Requests with a non-local Host get 403. Non-GET requests need a local `Origin`, and all but DELETE need `Content-Type: application/json`. Request bodies are limited to 1 MB, except `POST /api/new` (20 MB).
 
-## 数据
+- `GET /__vl`: app id, pid and code fingerprint (used to detect a stale service).
+- `GET /_vendor/...`: bundled libraries.
+- `GET /`: home page. `GET /_course/<id>/`: a course page.
+- `GET /api/home`: projects and kept models (with `review`, `due`, `ask`, `states`), and `vault` (whether an Obsidian vault is configured).
+- `POST /api/new`: body `{q, files?: [{name, data}]}` with `data` in base64. Creates the project, saves attachments to `files/`, adds learner sources, starts project prep. Errors: 400 `q`, `files`, `file_type`; 413 `file_size`, `files_size`.
+- `DELETE /api/project?slug=`: soft-deletes a project.
+- `GET /<slug>/`: the learning page. `GET /<slug>/media/<name>`, `GET /<slug>/video`: course media.
+- Under `/<slug>/api/`:
+  - `GET rev`: change markers, running answers and `vault`.
+  - `GET topic`.
+  - `GET|PUT|DELETE doc?path=` (DELETE is a soft delete), `GET col?col=`, `POST add?col=`.
+  - `POST ask`, `GET run-stream?id=`, `POST cancel`: service-owned answers. `ask` meta may carry `mode: 'transfer'`, `target`, `guide: 'predict'`; these are stored in the Q&A.
+  - `POST sources`: allow or deny a source path.
+  - `GET files`, `GET file?name=` (415 for PDFs).
+  - `POST review`: body `{qa, i, grade: 'good'|'fuzzy'}`; updates the kept model's `review`.
+  - `PUT ledger`: body `{ledger}`; replaces the ledger (cleaned).
+  - `GET export` (optional `?qa=&i=` for one model): Markdown download.
+  - `POST export-obsidian` (optional body `{qa, i}`): writes into the vault. 409 `no_vault` when not configured or invalid; 400 `path` when `Vibe Learning/` is a symlink or resolves outside the vault.
 
-- 学习者的问答和资料，不改不删，除非他要求。改数据前先看清 `data/qa/` 里有哪些文件、各是什么时候写的，他可能刚在页面上问过。
-- 他对回答不满意（看不懂、太简略、太白话）：先找 `answer-spec.md` 里是哪一条让回答变成这样，改它。要重画已有的回答时，先把项目的 `data/` 和 `topic.json` 复制到数据目录下的 `_backup/<日期时间>-<项目>/`，再按新格式改写 `blocks`，问题和时间不动。
-- 重画被备注引用过的回答：别的问答的 `anchor.text` 是在这个回答里选中的原文，页面靠它找位置。重画后要在新回答里挑对应的那一段，改掉 `anchor` 的 `text`、`start`、`end`，再用 `check.mjs` 确认备注还对得上。
+## Making changes
 
-## 测试
+- Page feedback goes into `template.html`; answer-format changes go into `answer-spec.md`; data-structure changes also go into `schema.md`. After a change, run `check.mjs` on every project. For a new interaction, add a check to `check.mjs` (or `check-more.mjs`) and confirm the version before your change fails it.
+- Aim for less. Ask the learner before adding a feature. No instruction text on the page. `docs/design.md` records what was tried and removed.
+- The answer format and the material sent to the AI never say whether to read files or search the web. The AI decides.
+- If you changed a server module (`serve.mjs`, `render.mjs`, `agent.mjs`, `runs.mjs`, `answer-parse.js`, `memory.mjs`, `export.mjs`, `materials.mjs`) while the service is running (`curl --noproxy '*' 127.0.0.1:4178/__vl` responds and its `code` doesn't match the current files), restart it once: open the "Vibe Learning" app (`open -a "Vibe Learning"`), which notices the code change and restarts the service. Pages reload themselves; the service does not.
+- Commit to git locally only, and ask the learner before pushing. Commit messages, code comments and docs are public: never include the learner's personal details or their own words.
+- Record settled design decisions in `docs/design.md`, with the reason.
 
-- 截图只看得到静态画面，滚动、溢出、图有没有画出来靠 `check.mjs`。看效果用无头 Chrome 截图：`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=<文件> --window-size=1500,1000 --virtual-time-budget=6000 <地址>`。
-- `node test.mjs` 不花额度：它把 `VIBE_LEARNING_CLAUDE` 指向一个假的 claude 脚本，照 stream-json 的样子吐回答。改了服务、解析、提问流程先跑它。
-- 要测真实的提问、开题，另起一个服务，用临时的数据目录和端口（`VIBE_LEARNING_HOME=<临时目录> VIBE_LEARNING_PORT=4188 node serve.mjs run`），测完删掉，别动学习者真实的数据。关这个测试服务用 `VIBE_LEARNING_PORT=4188 node serve.mjs stop`，不要用 `pkill -f "serve.mjs run"`：学习者自己的服务也是这条命令，会被一起关掉。
-- 测安装：`VIBE_LEARNING_SOURCE=<本地文件夹> VIBE_LEARNING_DIR=<临时目录>/skill VIBE_LEARNING_HOME=<临时目录>/data VIBE_LEARNING_APP_DIR=<临时目录>/apps VIBE_LEARNING_DESKTOP=<临时目录>/desktop VIBE_LEARNING_NO_OPEN=1 bash install.sh`，不碰真的「应用程序」、桌面和 skill。
-- 在 Claude Code 的 Bash 里测服务时，`curl` 加 `--noproxy '*'`，不然本机请求可能被转给代理。
+## Data
+
+- Don't change or delete the learner's Q&As and files unless they ask. Before changing data, look at which files exist in `data/qa/` and when each was written; the learner may have just asked something on the page.
+- If the learner dislikes an answer (hard to follow, too brief, too casual), find the rule in `answer-spec.md` that produced it and change that rule. To redraw existing answers, first copy the project's `data/` and `topic.json` to `_backup/<datetime>-<project>/` in the data directory, then rewrite `blocks` in the new format, leaving the question and times untouched.
+- Redrawing an answer that notes refer to: other Q&As' `anchor.text` is text selected in this answer, and the page uses it to find the position. After redrawing, pick the matching span in the new answer, update the `anchor`'s `text`, `start` and `end`, and confirm with `check.mjs` that the notes still line up.
+
+## Testing
+
+- Screenshots only show a static frame; scrolling, overflow and whether figures actually rendered are covered by `check.mjs`. For a look, screenshot with headless Chrome: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --screenshot=<file> --window-size=1500,1000 --virtual-time-budget=6000 <url>`.
+- `node test.mjs` costs no quota: it points `VIBE_LEARNING_CLAUDE` at a fake claude script that emits answers in stream-json form. Run it first after changing the service, the parser or the ask flow.
+- To test real questions and project prep, start a separate service with a temporary data directory and port (`VIBE_LEARNING_HOME=<temp dir> VIBE_LEARNING_PORT=4188 node serve.mjs run`), delete it afterwards, and leave the learner's real data alone (don't touch `~/.vibe-learning` in tests). Stop that test service with `VIBE_LEARNING_PORT=4188 node serve.mjs stop`, not `pkill -f "serve.mjs run"`: the learner's own service runs the same command and would be killed too.
+- Testing install: `VIBE_LEARNING_SOURCE=<local folder> VIBE_LEARNING_DIR=<temp dir>/skill VIBE_LEARNING_HOME=<temp dir>/data VIBE_LEARNING_APP_DIR=<temp dir>/apps VIBE_LEARNING_DESKTOP=<temp dir>/desktop VIBE_LEARNING_NO_OPEN=1 bash install.sh`. It doesn't touch the real Applications folder, desktop or skill.
+- When testing the service from Claude Code's Bash, add `--noproxy '*'` to `curl`, or local requests may be sent to the proxy.

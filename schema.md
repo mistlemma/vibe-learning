@@ -1,123 +1,201 @@
-# 文件格式
+# Data formats
 
-数据目录：`~/.vibe-learning/`（环境变量 `VIBE_LEARNING_HOME` 可以换）。
+Data directory: `~/.vibe-learning/` (override with the `VIBE_LEARNING_HOME` environment variable).
 
-| 文件 | 谁写 | 内容 |
+| File | Written by | Contents |
 |---|---|---|
-| `profile.json` | 学习者（可选） | `{"learner": "学习者是谁、喜欢怎么学"}`，新开的项目都带上这段；没有就用默认的 |
-| `settings.json` | 学习者（可选） | 见下面「settings.json」：模型、超时、并发、多读的文件夹、能不能读整台电脑、给 claude 的环境变量 |
-| `server.log` | 服务 | 日志 |
-| `<slug>/topic.json` | 首页开项目时服务写，后台开题再补全 | 项目名、学习者、资料在哪、底稿、起步问题 |
-| `<slug>/data/qa/<id>.json` | 服务写（回答写完时）；标记、颜色、收藏由页面改 | 一次问答 |
-| `<slug>/files/` | 页面上的 AI 写 | 学习者让它存下的资料（Markdown） |
-| `<slug>/media/`、`<slug>/source/` | 做课程的工具 | 只有课程项目有：笔记里的截图；老师的原话，一块一份 |
-| `_course/…` | 做课程的工具 | 只有课程项目有。下划线开头，不算项目 |
-| `_deleted/<日期时间>-<slug>/` | 服务 | 首页上删掉的项目，整个挪到这里，首页不再列。挪回数据目录、去掉前面的日期时间就找回来了。下划线开头，不算项目 |
-| `_deleted/<slug>-备注/qa/<id>.json` | 服务 | 学习页上删掉的备注、问答（连同挂在它下面的备注），每个问答挪到这里。挪回 `<slug>/data/qa/` 就找回来了 |
-| `_deleted/<slug>-重答/qa/<id>.json` | 服务 | 点了「重试」的问答，旧的那份挪到这里，新回答用同一个 id。同名已经有了就在文件名后面加时间 |
+| `profile.json` | Learner (optional) | `{"learner": "who the learner is and how they like to learn"}`. Copied into every new project; a default is used if it is missing |
+| `settings.json` | Learner (optional) | See "settings.json" below: models, timeout, concurrency, extra readable folders, whole-disk reading, environment variables for claude, Obsidian vault |
+| `server.log` | Service | Log |
+| `<slug>/topic.json` | Service writes it when a project is created on the home page; background project prep fills in the rest | Title, learner, sources, brief, starter questions, ledger |
+| `<slug>/data/qa/<id>.json` | Service (when an answer finishes); the page edits marks, colors, kept models and review state | One question and answer |
+| `<slug>/files/` | The in-page AI, and the service for learner materials | Notes the learner asked the AI to save (Markdown), and files the learner attached when creating the project (see "Learner materials") |
+| `<slug>/media/`, `<slug>/source/` | Course tooling | Course projects only: screenshots used in the notes; the teacher's transcript, one file per block |
+| `_course/…` | Course tooling | Course projects only. Starts with an underscore, so it is not a project |
+| `_deleted/<datetime>-<slug>/` | Service | Projects deleted on the home page are moved here whole and no longer listed. Move it back into the data directory and drop the datetime prefix to restore it. Starts with an underscore, so it is not a project |
+| `_deleted/<slug>-备注/qa/<id>.json` | Service | Notes and Q&As deleted on the learning page (with any notes hanging under them); each Q&A file is moved here. The `备注` ("notes") suffix is the real directory name. Move a file back to `<slug>/data/qa/` to restore it |
+| `_deleted/<slug>-重答/qa/<id>.json` | Service | The old copy of a Q&A after the learner clicked Retry; the new answer keeps the same id. The `重答` ("re-answered") suffix is the real directory name. If a file with that name already exists, a timestamp is appended |
 
 ## settings.json
 
 ```jsonc
 {
-  "model": "opus", "effort": "high",           // 回答用的模型和思考力度（effort：low、medium、high、xhigh、max）
-  "cardModel": "sonnet", "cardEffort": "medium", // 可选：侧栏备注卡片里的短回答单独配；不写跟 model、effort
-  "prepareModel": "sonnet", "prepareEffort": "medium", // 可选：开题单独配
-  "timeoutMs": 300000,                          // 一个回答最多跑多久（毫秒），默认 5 分钟
-  "maxRuns": 4,                                 // 同时最多几个回答在跑
-  "readDirs": ["~/code/my-app"],                // 每个项目都能读的文件夹；/、家目录本身、密钥目录不认
-  "readAnywhere": false,                        // true：能读整台电脑（密钥目录照样不让读）
-  "env": { "HTTPS_PROXY": "http://127.0.0.1:7890" } // 给 claude 的环境变量（名字只能是大写字母、数字、下划线）
+  "model": "opus", "effort": "high",           // model and thinking effort for answers (effort: low, medium, high, xhigh, max)
+  "cardModel": "sonnet", "cardEffort": "medium", // optional: separate setting for the short answers in sidebar note cards; defaults to model and effort
+  "prepareModel": "sonnet", "prepareEffort": "medium", // optional: separate setting for project prep
+  "timeoutMs": 300000,                          // max run time for one answer in ms; default 5 minutes
+  "maxRuns": 4,                                 // max answers running at once
+  "readDirs": ["~/code/my-app"],                // folders every project may read; /, the home directory itself and secret directories are rejected
+  "readAnywhere": false,                        // true: the AI may read the whole disk (secret directories stay blocked)
+  "env": { "HTTPS_PROXY": "http://127.0.0.1:7890" }, // environment variables for claude (names: uppercase letters, digits, underscore)
+  "obsidianVaultDir": "~/Documents/MyVault"     // optional: Obsidian vault for "Export"; see below
 }
 ```
 
-写错的项不用，照默认的来。下一次提问起生效。
+Invalid entries are ignored and the default is used. Changes take effect from the next question.
 
-学习页不再生成 `index.html`：服务每次打开都用 `template.html` 现场生成。以前留下的 `index.html`、`meta.json` 没用了，留着不影响。
+`obsidianVaultDir` must be an absolute path (or start with `~/`) to an existing directory. It is resolved with realpath and rejected if it is `/`, the home directory itself, a parent of the home directory, a secret directory (`~/.ssh` and the others listed below), or a system directory (`/System`, `/usr`, `/bin`, `/sbin`, `/etc`, `/dev`, `/private/etc`, `/Library`, `/Applications`, `/opt`). If it is missing or invalid, Export downloads a `.md` file instead. Export writes the note to `<vault>/Vibe Learning/<title>.md` and the figures to `<vault>/Vibe Learning/assets/<slug>-<qa>-<i>[-sK].svg`, linked from the note as `![[Vibe Learning/assets/...]]`. An existing note is overwritten only if its frontmatter has the same `vl: "<slug>"`; otherwise the note is written as `<title> (2).md` (then `(3)`, and so on).
 
-学习者的问答和资料，不改不删，除非学习者要求。改数据前先看清每个文件是谁写的，学习者可能刚在页面上问过。
+The learning page no longer generates an `index.html`. The service builds each page from `template.html` on every request. Old `index.html` and `meta.json` files are unused and harmless.
+
+Do not change or delete the learner's Q&As and files unless the learner asks. Before changing data, check who wrote each file; the learner may have just asked something on the page.
 
 ## topic.json
 
 ```jsonc
 {
   "schema": 2,
-  "slug": "mvs1j7ovsvz",             // 小写字母、数字、连字符；和目录名一样
-  "title": "VS Code 怎么用",          // 主题名，短
-  "scope": "这次想弄懂什么，一句话",
-  "learner": "学习者是谁、会什么、为什么学、喜欢怎么学",
-  "sources": [                        // 页面上的 AI 需要事实时去读、去查的地方；路径写绝对路径
-    { "path": "/Users/me/Projects/my-site", "note": "他自己的代码，主要逻辑在哪个文件" },
-    { "url": "https://code.visualstudio.com/docs", "note": "官方文档" }
+  "slug": "mvs1j7ovsvz",             // lowercase letters, digits, hyphens; same as the directory name
+  "title": "Using VS Code",          // short topic name
+  "scope": "What the learner wants to understand, in one sentence",
+  "learner": "Who the learner is, what they know, why they are learning this, how they like to learn",
+  "sources": [                        // where the in-page AI reads or looks things up when it needs facts; use absolute paths
+    { "path": "/Users/me/Projects/my-site", "note": "Their own code; which file holds the main logic" },
+    { "url": "https://code.visualstudio.com/docs", "note": "Official docs" }
   ],
-  "brief": "底稿：整理好的事实、数字、学习者自己的情况。页面上的 AI 每次都会读到",
-  "starters": ["可以从这里问起的问题，2 到 4 个"],
+  "brief": "Prepared facts, numbers and the learner's own situation. The in-page AI reads this on every question",
+  "starters": ["2 to 4 questions to start from"],
+  "ledger": {                         // optional: what the learner has shown so far in this project; see "Ledger" below
+    "mastered": ["TCP retransmits lost segments"],
+    "misconceptions": ["Thought a router reads the payload; it only reads the header"],
+    "metaphors": ["packet = an addressed envelope"]
+  },
   "createdAt": "2026-10-27T00:00:00.000Z",
-  "preparing": true,                  // 只在刚开的项目上：后台还在起标题、写底稿；写好了就去掉（服务重启时也去掉）
-  "pendingAsk": "首页写的那句话",       // 只在刚开的项目上：还没开始回答的第一个问题。学习页打开就问它，服务开始回答时去掉
-  "course": {                         // 只有课程项目有（做课程的工具写，公开版不带这个工具）：一门视频课的一集
-    "id": "python",                   // 课的 id：同一门课的几集写一样的，首页按它收成一张卡片，这门课的页在 /_course/<id>/
-    "name": "某门课", "no": 1, "total": 9, "teacher": "谁讲的",
-    "duration": "2:02:28",            // 视频多长
-    "video": "/Users/me/Movies/…/01.mp4"  // 视频文件；页面从 <slug>/video 播放，能拖进度条
+  "preparing": true,                  // only on a new project: background prep is still writing the title and brief; removed when done (and on service restart)
+  "pendingAsk": "The sentence typed on the home page", // only on a new project: the first question, not yet answered. The learning page asks it on open; the service removes it when the answer starts
+  "course": {                         // course projects only (written by the course tool, which is not in the public release): one episode of a video course
+    "id": "python",                   // course id: all episodes of one course share it; the home page groups them into one card, and the course page is /_course/<id>/
+    "name": "Some course", "no": 1, "total": 9, "teacher": "Who teaches it",
+    "duration": "2:02:28",            // video length
+    "video": "/Users/me/Movies/…/01.mp4"  // video file; the page plays it from <slug>/video with seeking
   }
 }
 ```
 
-`sources` 里的路径还可以带这几个字段：
+Entries in `sources` can carry these extra fields:
 
-- `"by": "ai"`：开题的 AI 找的。它写的路径一开始是 `"approved": false`，学习者在学习页的「来源」里点了允许才变成 `true`，之后页面上的 AI 才读得到。
-- `"approved": false, "denied": true`：学习者点了不允许。
-- 学习者自己写进来的路径（没有 `by`、没有 `approved`）照旧能读。
+- `"by": "ai"`: found by the project-prep AI. Local paths it adds start as `"approved": false`. They become `true` only after the learner clicks Allow under Sources on the learning page; only then can the in-page AI read them.
+- `"approved": false, "denied": true`: the learner clicked Deny.
+- `"by": "learner"`: brought by the learner when creating the project (see "Learner materials").
+- Paths the learner wrote in by hand (no `by`, no `approved`) are readable as before.
 
-不管怎么写，`/`、家目录本身、家目录的上级和密钥目录（`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.claude` 等）都不给读。`sources` 里有敏感文件（密钥、密码）时，在 `note` 里写明「只看结构，不写出来」。
+Whatever the fields say, `/`, the home directory itself, parents of the home directory, and secret directories (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.claude`, etc.) are never readable. If `sources` points at sensitive files (keys, passwords), say in `note` that the AI should only look at the structure and never write the contents out.
 
-## data/qa/<id>.json：一次问答
+### Learner materials
+
+When creating a project, the home page accepts files by drag-and-drop or the paperclip button, and `POST /api/new` takes them as `{q, files: [{name, data}]}` with `data` in base64 (request body limit 20 MB).
+
+- Up to 5 files, each up to 5 MB, 12 MB in total. Allowed: Markdown, plain text, common code and data formats, and PDF.
+- Each name is reduced to its basename; control characters and `:*?"<>|` are stripped; a leading dot is removed; the extension must be on the allowed list. A PDF must start with `%PDF-`. A text file must not contain NUL bytes; text longer than 1,000,000 characters is truncated.
+- Files are saved in `<slug>/files/`. A name that already exists gets `-2`, `-3`, and so on.
+- Errors: 400 `files` (not an array, more than 5, or bad data) or `file_type`; 413 `file_size` or `files_size`. The response includes the offending `name`. If any file fails, no project is created.
+
+Each saved file becomes a source:
+
+```jsonc
+{ "path": "/Users/me/.vibe-learning/<slug>/files/paper.pdf", "note": "…", "by": "learner", "approved": true }
+```
+
+URLs in the first question (up to 5, trailing punctuation removed) become `{ "url": "…", "note": "…", "by": "learner" }`. Learner sources come first. When project prep finishes, the sources it found are appended after them, skipping any URL or path already listed.
+
+The file viewer on the learning page (`GET /<slug>/api/file`) returns 415 for PDFs; they are for the AI to read and are not shown as text.
+
+### Ledger
+
+`ledger` holds three lists of short strings: `mastered`, `misconceptions`, `metaphors`. On every write the lists are cleaned: whitespace collapsed, each item cut to 120 characters, empty items dropped, duplicates dropped (ignoring case and trailing punctuation), and only the newest 12 items kept per list.
+
+The tutor adds to it by writing one extra NDJSON line at the end of an answer, with only the new items:
+
+```json
+{"t":"ledger","mastered":["…"],"misconceptions":["…"],"metaphors":["…"]}
+```
+
+This line is never rendered. `ledgerOf` in `answer-parse.js` reads it, and `keepBlocksText` keeps it when unfinished narration is dropped before a tool call. After the answer is saved, the service merges the new items into `topic.json`. If that fails, the answer is still saved.
+
+`PUT /<slug>/api/ledger` with body `{ledger}` replaces the whole ledger (cleaned the same way). The Ledger dialog on the learning page uses it to edit or delete items.
+
+## data/qa/<id>.json: one Q&A
 
 ```jsonc
 {
-  "id": "q1a17c555744",               // 和文件名一样
+  "id": "q1a17c555744",               // same as the file name
   "at": "2026-10-27T00:00:00.000Z",
-  "q": "学习者的问题",
-  "thread": "mvqp1x2abc",              // 可选：在哪条备注那一页里；没有就是开头那一页
-  "anchor": { "qa": "<问答 id>", "start": 30, "end": 38, "text": "选中的那段" },  // 只有一条备注的第一个问答有：从哪个问答的回答里、哪一段长出来
-  "retell": { "qa": "<问答 id>" },      // 只有一页复述的第一个问答有：复述的是哪个回答。复述页也用 thread 记一页，但不挂在原文下面
-  "lesson": { "part": "learn", "no": 2, "from": 1260, "to": 3900, "raw": "/…/source/块2 ….md" },
-                                       // 只有课程项目的笔记有（做课程的工具写）：part 是 pre（预习）、learn（学）、review（复习）；
-                                       // 学的那几块还有第几块、视频里从几秒到几秒、这一块老师原话的文件。笔记不算学习者问的问题
-  "near": "<笔记的问答 id>",            // 只在课程项目开头那一页上学习者问的问题上：问的时候正在看笔记的哪一块，回答就接在那一块后面
-  "color": "red",                      // 可选，只在带 anchor 或 retell 的那个问答上：学习者给这一页（这条备注）标的颜色，red、pink、coral、orange、brown、sand、lime、green、mint、teal、cyan、sky、indigo、violet、purple、magenta、gray、slate 之一
-  "blocks": [                          // 回答本身：text、view、saved、fold（预测题，kind 是 quiz），格式见 answer-spec.md。课程的笔记里还有 img、raw 的 fold 和一步一张图的 steps，见下面
+  "q": "The learner's question",
+  "thread": "mvqp1x2abc",              // optional: which note page it is on; absent means the main page
+  "anchor": { "qa": "<qa id>", "start": 30, "end": 38, "text": "the selected text" },  // only on the first Q&A of a note: which answer and which span it grew from
+  "retell": { "qa": "<qa id>" },      // only on the first Q&A of a retelling page: which answer is being retold. Retelling pages also use thread, but do not hang under the original answer
+  "mode": "transfer",                  // optional: this question came from the "test me with a new condition" button
+  "target": "<qa id>",                 // with mode "transfer": the answer whose model is being tested
+  "guide": "predict",                  // optional: "Predict first" was on when this was asked
+  "lesson": { "part": "learn", "no": 2, "from": 1260, "to": 3900, "raw": "/…/source/part-2.md" },
+                                       // course notes only (written by the course tool): part is pre (preview), learn, or review;
+                                       // learn blocks also carry the block number, the start and end second in the video, and the transcript file. Notes do not count as learner questions
+  "near": "<note qa id>",              // only on questions asked on the main page of a course project: which note block the learner was looking at; the answer is placed after that block
+  "color": "red",                      // optional, only on the Q&A that carries anchor or retell: the color the learner gave this page (note). One of red, pink, coral, orange, brown, sand, lime, green, mint, teal, cyan, sky, indigo, violet, purple, magenta, gray, slate
+  "blocks": [                          // the answer: text, view, saved, fold (a prediction question, kind quiz); format in answer-spec.md. Course notes also have img, raw folds and one-figure-per-page steps, see below
     { "t": "text", "md": "……" },
     { "t": "view", "kind": "flow", "…": "…" }
   ],
-  "interrupted": true,                 // 可选：回答中途断了（超时、出错），存下的是收到的部分
-  "retried": "2026-10-28T00:00:00.000Z", // 可选：点过「重试」，这是重答的时间；at 还是第一次问的时间
-  "marks": [                           // 可选：学习者在这个回答里标黄的地方
-    { "start": 12, "end": 40, "text": "标记的原文" }  // 在回答文字（textContent）里的位置；对不上时按原文找
+  "interrupted": true,                 // optional: the answer was cut off (timeout, error); what was received is saved
+  "retried": "2026-10-28T00:00:00.000Z", // optional: the learner clicked Retry; this is when it was re-answered. at stays the time of the first ask
+  "marks": [                           // optional: spans the learner highlighted in this answer
+    { "start": 12, "end": 40, "text": "the highlighted text" }  // offsets in the answer text (textContent); if they no longer match, the text is searched for
   ],
-  "qmarks": [                          // 可选：学习者在自己的问题里标黄的地方，位置算在问题文字 q 里
-    { "start": 0, "end": 4, "text": "标记的原文" }
+  "qmarks": [                          // optional: spans the learner highlighted in their own question; offsets are into q
+    { "start": 0, "end": 4, "text": "the highlighted text" }
   ]
 }
 ```
 
-`blocks` 里复述页上 AI 画的图（`kind: "draw"`），学习者点了「收进思维模型」，会多一个 `"kept": "<收进来的时间>"`，首页的「思维模型」一栏就列这些图；再点一下取消，字段删掉。
+`mode`, `target` and `guide` come from the page's request meta. The next turn reads them through `<last_turn>`: after a transfer question, the learner's reply is treated as their reasoning to check; after a predict-first question, as their guess. A retry keeps the original `mode`, `target` and `guide`.
 
-一步步翻的图（`kind: "steps"`，「上一步」「下一步」翻）有两种写法。每一页的话有两种放法：`say` 是已经画在图里的那句话的纯文字，页面上不另显示，只给目录、搜索和后面的回答读（边讲边画）；`md` 是旧写法，显示在图上面。
+### Kept mental models and review
 
-- 页面上的 AI 回答用的：只有一张完整的图，`{"t":"view","kind":"steps","title":"……","alt":"……","steps":[{"say":"第 1 页图里那句话"},{"say":"……"}],"svg":"<svg…>"}`。图里的东西标 `data-step="2"`（第 2 页起出来）或 `data-step="2-3"`（只在第 2 到 3 页），翻到哪页亮到哪；不标的一直在。图里的话包在 `data-say="3"` 里：第 3 页出来，翻过去以后变淡。
-- 课程笔记用的（做课程的工具写）：一页一张图，`steps` 里每页带自己的 `svg`：`{"t":"view","kind":"steps","title":"……","alt":"……","steps":[{"svg":"<svg…>","say":"这一页图里那句话"}]}`。前面几页的话变淡，画图时就画好。
+A figure the AI draws on a retelling page (`kind: "draw"`) can be kept with the bookmark icon (「收进思维模型」, "Keep as mental model"). Keeping it adds `"kept": "<time kept>"`; the Mental models section on the home page lists these figures. Clicking again removes the field.
 
-课程笔记里另外两种块（只有做课程的工具写，页面上的 AI 不用）：
+A kept figure may also carry its blind-review state:
 
-- `{"t":"img","items":[{"src":"media/文件名.jpg","caption":"说明"}]}`：一排截图，点了看大图。
-- `{"t":"fold","kind":"raw"|"quiz","title":"……","md":"……"}`：折起来的一段。raw 是老师原话，quiz 是自测题（标题是题目，点开是答案）。页面上的 AI 也会写 quiz（预测题），写 raw 的不认。
+```jsonc
+{ "t": "view", "kind": "draw", "title": "…", "svg": "<svg…>", "kept": "2026-11-01T00:00:00.000Z",
+  "review": { "intervalDays": 4, "dueAt": "2026-11-06T00:00:00.000Z", "count": 2, "lastAt": "2026-11-02T00:00:00.000Z" } }
+```
 
-文字里的时间（`0:41`、`0:41:12`，时:分 或 时:分:秒；`0:21–1:05` 算一个）在课程项目里会变成能点的链接，点了视频跳过去。
+- No `review` means it is due one day after `kept`.
+- `POST /<slug>/api/review` with body `{qa, i, grade}` (`i` is the block index, `grade` is `"good"` or `"fuzzy"`) updates it. `good` moves the interval up one step through 1, 4, 14, 30, 60 days and stays at 60; `fuzzy` resets it to 1 day. `count` goes up by 1, `lastAt` is now, `dueAt` is now plus the interval. The file is written atomically and the home-page cache entry is dropped. The block must be a kept `draw` view, or the response is 404.
+- `GET /api/home` returns each model with `review` (filled with the default when missing), `due` (whether it is due now), `ask` (the original question of the answer being retold) and `states` when the figure has them.
 
-一页复述也是 `thread` 相同的一串问答，第一个带 `retell`。它在复述合集下面，不在原文那一页的侧栏里。
+### States
 
-一条备注就是 `thread` 相同的一串问答；它挂在 `anchor.qa` 那个问答的回答上，那个问答在哪一页，备注就在哪一页的侧栏里。备注里还能再长备注，一层层下去。
+A `draw` view may have `states`: 2 to 4 short non-empty names, each at most 12 characters, numbered from 0.
 
-旧版本留下的字段（`topic.json` 的 `root`、`base`；问答里的 `tier`、`focus`、`angles`、`ctx`、`pano`、`extra`；`data/meta/map.json`）页面不再用，留着不影响。问答里的 `extra` 还会接在原回答后面显示。
+```json
+{"t":"view","kind":"draw","title":"…","alt":"…","states":["low temp","high temp"],"svg":"<svg viewBox='0 0 720 300'>…<g data-state='0'>only in low temp</g><g data-state='1'>only in high temp</g></svg>"}
+```
+
+Elements in the SVG carry `data-state="0"` or `data-state="0,2"`; unmarked elements show in every state. The page draws a segmented bar under the figure to switch states. SVG download keeps only the current state; the home page shows state 0; Obsidian export writes one SVG per state.
+
+`checkTopic` in `render.mjs` warns when: the SVG has `data-state` but there is no `states`; `states` is not 2 to 4 non-empty names; a name is longer than 12 characters; `states` is set but no element has `data-state`; a `data-state` value is not numeric or is out of range.
+
+### Steps figures
+
+A step-through figure (`kind: "steps"`, paged with the 「上一步」/「下一步」 (Previous/Next) buttons) has two forms. Each page's words go in one of two places: `say` is the plain text of the sentence already drawn in the figure, not shown again on the page but used by the table of contents, search and later answers (narrating while drawing); `md` is the old form, shown above the figure.
+
+- Used by in-page AI answers: one complete figure, `{"t":"view","kind":"steps","title":"……","alt":"……","steps":[{"say":"the sentence in the figure on page 1"},{"say":"……"}],"svg":"<svg…>"}`. Elements are marked `data-step="2"` (appears from page 2) or `data-step="2-3"` (only on pages 2 to 3); the figure lights up to the current page; unmarked elements are always shown. Sentences in the figure are wrapped in `data-say="3"`: it appears on page 3 and fades on later pages.
+- Used by course notes (written by the course tool): one figure per page, each step with its own `svg`: `{"t":"view","kind":"steps","title":"……","alt":"……","steps":[{"svg":"<svg…>","say":"the sentence in this page's figure"}]}`. Earlier pages' sentences are drawn faded when the figure is made.
+
+### Course-only blocks
+
+Two more block types appear only in course notes (written by the course tool, never by the in-page AI):
+
+- `{"t":"img","items":[{"src":"media/name.jpg","caption":"caption"}]}`: a row of screenshots; click one to enlarge.
+- `{"t":"fold","kind":"raw"|"quiz","title":"……","md":"……"}`: a collapsed section. `raw` is the teacher's own words; `quiz` is a self-test (the title is the question, the body is the answer). The in-page AI also writes `quiz` folds (prediction questions); `raw` from the AI is ignored.
+
+In course projects, times in the text (`0:41`, `0:41:12`, as h:mm or h:mm:ss; `0:21–1:05` counts as one) become links that seek the video.
+
+### Pages
+
+A retelling page is a run of Q&As with the same `thread`, the first one carrying `retell`. It lives under the retelling collection, not in the sidebar of the original page.
+
+A note is a run of Q&As with the same `thread`; it hangs on the answer of the `anchor.qa` Q&A and appears in the sidebar of whatever page that Q&A is on. Notes can grow notes of their own, any number of levels deep.
+
+Fields left by older versions (`root` and `base` in `topic.json`; `tier`, `focus`, `angles`, `ctx`, `pano`, `extra` in Q&As; `data/meta/map.json`) are no longer used and are harmless. A Q&A's `extra` is still shown after the original answer.

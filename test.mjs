@@ -4,6 +4,8 @@
 // 二、服务：在临时目录起一个服务（端口 VL_TEST_PORT，默认 4188），claude 换成一个假的脚本（VIBE_LEARNING_CLAUDE），
 //    照 stream-json 的样子吐回答。测 CSP、开新项目（长问题、pendingAsk、开题找的路径要批准）、来源、删除（软删）、资料、
 //    回答托管（页面断开照样存、接着看、停止、重试、超时、出错、太多、查资料前的旁白）、命令行 new。
+//    第二轮：思维模型的盲测复习（api/review）、换个条件考我和先让我猜存进问答、认知账本（回答里带来的自动并进、api/ledger 改删）、
+//    开题时带上已有的思维模型、带着材料开项目（存进 files/、网址进来源、名字和类型的检查）、导出 Markdown 和写进 Obsidian 库（路径检查）。
 // 最后用无头 Chrome 打开学习页，看 CSP 下页面照样画得出来（找不到 Chrome 就跳过）。
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +15,10 @@ import { spawn, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import './answer-parse.js';
 import { safeDir, approvedSource, sourceDirs, agentArgs, modelFor, limits, extraEnv, errorCode, toolStatus, DENY } from './agent.mjs';
-import { homeIndex, cacheStats, HERE } from './render.mjs';
+import { homeIndex, cacheStats, checkTopic, HERE } from './render.mjs';
+import { INTERVALS, reviewOf, nextReview, isDue, cleanLedger, mergeLedger, LEDGER_MAX } from './memory.mjs';
+import { cleanSvg, svgForState, standaloneSvg, topicMarkdown, fileName, vaultDir, writeVault } from './export.mjs';
+import { attachments, attachName, urlsIn } from './materials.mjs';
 
 const P = globalThis.VLParse;
 const PORT = Number(process.env.VL_TEST_PORT) || 4188;
@@ -152,6 +157,133 @@ await test('首页缓存：文件没变不再解析，变了才重新解析', ()
   assert.ok(cacheStats.parsed > n);
   assert.equal(again.models.length, 0);
 });
+await test('间隔复习：记住了 1 → 4 → 14 → 30 → 60 停在 60，有点模糊回到 1；老数据收进来一天后到期', () => {
+  assert.deepEqual(INTERVALS, [1, 4, 14, 30, 60]);
+  const t0 = Date.parse('2026-03-01T00:00:00Z');
+  const old = reviewOf({ kept: '2026-03-01T00:00:00Z' });
+  assert.deepEqual([old.intervalDays, old.dueAt, old.count], [1, '2026-03-02T00:00:00.000Z', 0]);
+  assert.equal(isDue(old, t0), false);
+  assert.equal(isDue(old, t0 + 86400000), true);
+  let r = old;
+  const seq = [];
+  for (let k = 0; k < 5; k++) { r = nextReview(r, 'good', t0); seq.push(r.intervalDays); }
+  assert.deepEqual(seq, [4, 14, 30, 60, 60]);
+  assert.equal(r.count, 5);
+  assert.equal(r.dueAt, new Date(t0 + 60 * 86400000).toISOString());
+  const f = nextReview(r, 'fuzzy', t0);
+  assert.deepEqual([f.intervalDays, f.count, f.lastAt], [1, 6, new Date(t0).toISOString()]);
+  assert.equal(nextReview({ intervalDays: 7 }, 'good', t0).intervalDays, 14, '不在序列里的间隔，推到下一档');
+  assert.equal(reviewOf({ kept: 'x', review: { intervalDays: 4, dueAt: '2026-01-05T00:00:00Z', count: 2 } }).intervalDays, 4);
+});
+await test('认知账本：解析隐藏的 ledger 行、去重、每类最多 12 条、查资料前写的也留着', () => {
+  const text = '{"t":"text","md":"答"}\n{"t":"ledger","mastered":["默认网关","  默认网关。 "],"misconceptions":["以为 IP 就是 MAC"]}\n{"t":"ledger","metaphors":["数据包 = 信封"]}';
+  assert.deepEqual(P.answerBlocks(text), [{ t: 'text', md: '答' }], '账本不该画出来');
+  const patch = P.ledgerOf(text);
+  assert.deepEqual(patch.metaphors, ['数据包 = 信封']);
+  assert.equal(P.ledgerOf('{"t":"text","md":"x"}'), null);
+  assert.deepEqual(cleanLedger(patch).mastered, ['默认网关'], '同一条不记两次');
+  const many = mergeLedger({ mastered: Array.from({ length: 12 }, (_, i) => '旧' + i) }, { mastered: ['新的', '旧3'] });
+  assert.equal(many.mastered.length, LEDGER_MAX);
+  assert.equal(many.mastered.at(-1), '新的');
+  assert.ok(!many.mastered.includes('旧0'), '超过 12 条丢最早的');
+  assert.deepEqual(cleanLedger({ mastered: 'x', other: ['y'] }), { mastered: [], misconceptions: [], metaphors: [] });
+  assert.match(P.keepBlocksText('旁白{"t":"ledger","mastered":["a"]}'), /"t":"ledger"/);
+});
+await test('几种状态（states）：checkTopic 查 states 和 data-state 对不对得上', () => {
+  const d = path.join(TMP, 'states-proj');
+  writeJson(path.join(d, 'topic.json'), { slug: 'states-proj', title: 't', learner: 'l' });
+  const draw = (extra) => ({ t: 'view', kind: 'draw', title: '图', svg: "<svg viewBox='0 0 10 10'><g data-state='0'/><g data-state='1,2'/></svg>", ...extra });
+  writeJson(path.join(d, 'data', 'qa', 'a.json'), { id: 'a', q: 'q', at: '2026', blocks: [draw({ states: ['低', '中', '高'] }), draw({ states: ['低', '高'] }), draw({}), draw({ states: ['只有一种'] }), { t: 'view', kind: 'draw', states: ['甲', '乙'], svg: "<svg viewBox='0 0 1 1'/>" }, draw({ states: ['甲', '乙', '丙'], svg: "<svg viewBox='0 0 1 1'><g data-state='x'/></svg>" })] });
+  const w = checkTopic(d).warnings.join('\n');
+  assert.ok(!/第 1 块/.test(w), '写对了的不该提醒：' + w);
+  assert.match(w, /第 2 块.*超出了 0 到 1/);
+  assert.match(w, /第 3 块.*没写 states/);
+  assert.match(w, /第 4 块.*2 到 4 个/);
+  assert.match(w, /第 5 块.*没有标 data-state/);
+  assert.match(w, /第 6 块.*只能写成/);
+});
+await test('导出：SVG 去掉脚本和外部链接，切出某一种状态，加上颜色；Markdown 带 frontmatter', () => {
+  const dirty = "<svg viewBox='0 0 100 50'><script>alert(1)</script><a href='https://x'><text onclick='x()'>字</text></a><image href='https://e/x.png'/><use href='#m'/><rect style='fill:url(https://e/p)'/><g data-state='1'><text>乙</text></g></svg>";
+  const c = cleanSvg(dirty);
+  assert.ok(!/script|onclick|https:|<image|<a\b/.test(c), c);
+  assert.match(c, /href='#m'/);
+  assert.match(svgForState(c, 0), /<g display="none" data-state='1'>/);
+  assert.doesNotMatch(svgForState(c, 1), /display="none"/);
+  const st = standaloneSvg(dirty);
+  assert.match(st, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 100 50" width="100" height="50" style="--paper:/);
+  assert.ok(!st.includes('\n'));
+  assert.equal(cleanSvg('<div>不是 svg</div>'), '');
+  const topic = { slug: 'p', title: '电脑怎么上网', scope: '弄懂路由', createdAt: '2026-02-03T04:05:06Z', sources: [{ url: 'https://a' }], ledger: { mastered: ['默认网关'], misconceptions: ['以为……'] } };
+  const qas = [
+    { id: 'q1', at: '1', q: '数据包怎么走？', blocks: [{ t: 'text', md: '先交给网关。' }, { t: 'view', kind: 'draw', title: '路线', states: ['家里', '外面'], svg: "<svg viewBox='0 0 10 10'><g data-state='0'/><g data-state='1'/></svg>" }, { t: 'fold', title: '如果网关坏了？', md: '出不去。' }] },
+    { id: 'n1', at: '2', q: '网关是什么', thread: 't1', anchor: { qa: 'q1', start: 0, end: 2, text: '网关' }, blocks: [{ t: 'view', kind: 'compare', items: [{ name: 'A' }, { name: 'B' }], rows: [{ aspect: '快', values: ['是', '否'] }] }] },
+  ];
+  const refs = [];
+  const md = topicMarkdown(topic, qas, (svg, tag) => { refs.push(tag); return '[svg ' + tag + ']'; });
+  assert.match(md, /^---\ntitle: "电脑怎么上网"\ncreated: "2026-02-03"\ntags: \[vibe-learning\]\nsources:\n  - "https:\/\/a"\nmastered:\n  - "默认网关"\nvl: "p"\n---\n/);
+  assert.match(md, /## 问答\n\n### 数据包怎么走？/);
+  assert.match(md, /状态「家里」\n\n\[svg q1-1-s0\]/);
+  assert.match(md, /> \[!question\]- 如果网关坏了？\n> 出不去。/);
+  assert.match(md, /## 备注「网关」/);
+  assert.match(md, /\| 快 \| 是 \| 否 \|/);
+  assert.match(md, /## 认知账本/);
+  assert.deepEqual(refs, ['q1-1-s0', 'q1-1-s1']);
+  assert.equal(fileName('../../etc/passwd'), 'etc passwd');
+  assert.equal(fileName('...'), 'Vibe Learning');
+  assert.ok(!/[\/]/.test(fileName('a/b\\c:d')));
+});
+await test('Obsidian 库：只认已有的绝对路径，不认 /、家目录、密钥目录；库里的子目录是链接就不写', () => {
+  const vault = path.join(HOME, 'Notes');
+  fs.mkdirSync(vault, { recursive: true });
+  assert.equal(vaultDir('/', HOME), null);
+  assert.equal(vaultDir(HOME, HOME), null);
+  assert.equal(vaultDir(path.join(HOME, '.ssh'), HOME), null);
+  assert.equal(vaultDir('Notes', HOME), null);
+  assert.equal(vaultDir(path.join(HOME, 'nope'), HOME), null);
+  assert.equal(vaultDir('/etc', HOME), null);
+  assert.equal(vaultDir('~/Notes', HOME), vault);
+  const rel = writeVault({ vault, name: '../../逃出去', slug: 'p1', build: (ref) => '---\nvl: "p1"\n---\n' + ref("<svg viewBox='0 0 1 1'/>", 'q-0') });
+  assert.equal(rel, 'Vibe Learning/逃出去.md');
+  assert.ok(fs.existsSync(path.join(vault, rel)));
+  assert.match(fs.readFileSync(path.join(vault, rel), 'utf8'), /!\[\[Vibe Learning\/assets\/p1-q-0\.svg\]\]/);
+  assert.ok(fs.existsSync(path.join(vault, 'Vibe Learning', 'assets', 'p1-q-0.svg')));
+  // 同名的笔记不是这个项目导出的：另起一个名字，不覆盖
+  fs.writeFileSync(path.join(vault, 'Vibe Learning', '别人的.md'), '我自己的笔记');
+  const rel2 = writeVault({ vault, name: '别人的', slug: 'p1', build: () => '---\nvl: "p1"\n---\n' });
+  assert.equal(rel2, 'Vibe Learning/别人的 (2).md');
+  assert.equal(fs.readFileSync(path.join(vault, 'Vibe Learning', '别人的.md'), 'utf8'), '我自己的笔记');
+  const v2 = path.join(HOME, 'Notes2');
+  fs.mkdirSync(v2);
+  fs.symlinkSync(path.join(HOME, 'code'), path.join(v2, 'Vibe Learning'));
+  assert.throws(() => writeVault({ vault: v2, name: 'x', slug: 'p', build: () => '' }), /path/);
+});
+await test('带来的材料：只收文本、代码和 PDF，名字只留文件名，网址从首问里取', () => {
+  assert.equal(attachName('../../etc/passwd.md'), 'passwd.md');
+  assert.equal(attachName('C:\\a\\b.py'), 'b.py');
+  assert.equal(attachName('run.exe'), '');
+  assert.equal(attachName('.bashrc'), '');
+  const b64 = (x) => Buffer.from(x).toString('base64');
+  assert.equal(attachments([{ name: 'a.pdf', data: b64('不是 PDF') }]).error, 'file_type');
+  assert.equal(attachments([{ name: 'a.txt', data: b64('a\u0000b') }]).error, 'file_type');
+  assert.equal(attachments([{ name: 'a.txt', data: Buffer.alloc(5 * 1024 * 1024 + 1, 97).toString('base64') }]).error, 'file_size');
+  assert.equal(attachments(Array.from({ length: 6 }, () => ({ name: 'a.md', data: '' }))).error, 'files');
+  const ok = attachments([{ name: 'x.pdf', data: b64('%PDF-1.4 …') }, { name: 'n.md', data: b64('# 笔记') }]);
+  assert.deepEqual(ok.list.map((f) => f.name), ['x.pdf', 'n.md']);
+  assert.deepEqual(urlsIn('看 https://a.com/x?y=1，还有（https://b.org/p）。再看 https://a.com/x?y=1'), ['https://a.com/x?y=1', 'https://b.org/p']);
+});
+await test('首页的思维模型带复习进度、原问题和几种状态', () => {
+  const root = path.join(TMP, 'review-root');
+  writeJson(path.join(root, 'p2', 'topic.json'), { slug: 'p2', title: '复习', createdAt: '2026-01-01T00:00:00Z' });
+  writeJson(path.join(root, 'p2', 'data', 'qa', 'src.json'), { id: 'src', at: '2026-01-01T00:00:00Z', q: '原来的问题', blocks: [{ t: 'text', md: 'x' }] });
+  writeJson(path.join(root, 'p2', 'data', 'qa', 'r.json'), { id: 'r', at: '2026-01-02T00:00:00Z', q: '我讲讲', thread: 'rt', retell: { qa: 'src' }, blocks: [{ t: 'view', kind: 'draw', svg: '<svg/>', kept: '2026-01-02T00:00:00Z', states: ['甲', '乙'] }, { t: 'view', kind: 'draw', svg: '<svg/>', kept: '2026-01-02T00:00:00Z', review: { intervalDays: 60, dueAt: '2999-01-01T00:00:00Z', count: 5 } }] });
+  const ms = homeIndex(root).models;
+  const [a, b] = [ms.find((m) => m.i === 0), ms.find((m) => m.i === 1)];
+  assert.equal(a.ask, '原来的问题');
+  assert.deepEqual(a.states, ['甲', '乙']);
+  assert.equal(a.due, true);
+  assert.equal(b.due, false);
+  assert.equal(b.review.intervalDays, 60);
+});
 
 // ---------- 二、服务 ----------
 // 假的 claude：从标准输入读材料，照材料里的暗号决定怎么答；参数和材料记到 MOCK_LOG 里
@@ -169,7 +301,7 @@ const delta = (t) => out({ type: 'stream_event', event: { type: 'content_block_d
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (result) => out({ type: 'result', subtype: 'success', is_error: false, result });
 const block = (md) => JSON.stringify({ t: 'text', md }) + '\\n';
-if (sys.includes('开一个学习项目')) {
+if (sys.includes('# Start a learning project')) {
   const t = JSON.stringify({ title: '测试项目', scope: '测一下', brief: '底稿', starters: ['一', '二', '三'], sources: [{ url: 'https://example.com', note: '网页' }, { path: ${JSON.stringify(path.join(HOME, 'code', 'app'))}, note: '他的代码' }, { path: ${JSON.stringify(HOME)}, note: '整个家目录' }] });
   await sleep(300); delta(t); ok(t);
 } else if (prompt.includes('MOCK_SLOW')) {
@@ -187,6 +319,9 @@ if (sys.includes('开一个学习项目')) {
   ok(block('查完写的'));
 } else if (prompt.includes('MOCK_EMPTY')) {
   delta('{"t":"note","md":"x"}'); ok('{"t":"note","md":"x"}');
+} else if (prompt.includes('MOCK_LEDGER')) {
+  const t = block('答') + JSON.stringify({ t: 'ledger', mastered: ['默认网关'], misconceptions: ['以为 IP 就是 MAC 地址'], metaphors: ['数据包 = 信封'] }) + '\\n';
+  delta(t); ok('');
 } else if (prompt.includes('MOCK_401')) {
   out({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login' });
 } else {
@@ -286,8 +421,8 @@ async function runServerTests() {
     const app = t.sources.find((x) => x.path === path.join(HOME, 'code', 'app'));
     assert.deepEqual([app.by, app.approved], ['ai', false]);
     assert.ok(t.sources.some((x) => x.url === 'https://example.com'));
-    const prep = mockCalls().find((c) => c.args.join(' ').includes('开一个学习项目'));
-    assert.ok(prep.prompt.includes('<first_question>') && !prep.prompt.includes('## 输出'), '开题的规范应该在系统提示里');
+    const prep = mockCalls().find((c) => c.args.join(' ').includes('# Start a learning project'));
+    assert.ok(prep.prompt.includes('<first_question>') && !prep.prompt.includes('## Output'), '开题的规范应该在系统提示里');
     assert.ok(!prep.args.includes('--add-dir'), '没批准的路径不该给读');
   });
   await test('来源：允许、拒绝；家目录、密钥目录点允许也不行', async () => {
@@ -322,7 +457,7 @@ async function runServerTests() {
     assert.equal((await askOn(slug, 'x', {}, { consumePending: true })).status, 409);
     const call = mockCalls().find((c) => c.prompt.includes('MOCK_SLOW'));
     const sys = call.args[call.args.indexOf('--system-prompt') + 1];
-    assert.ok(sys.includes('# 回答格式') && !call.prompt.includes('# 回答格式'), '回答格式应该在系统提示里');
+    assert.ok(sys.includes('# Answer format') && !call.prompt.includes('# Answer format'), '回答格式应该在系统提示里');
     assert.ok(call.args[call.args.indexOf('--disallowedTools') + 1].includes('Read(~/.ssh/**)'));
     assert.equal(call.args[call.args.indexOf('--add-dir') + 1], path.join(HOME, 'code', 'app'), '批准过的路径要给读');
   });
@@ -404,6 +539,125 @@ async function runServerTests() {
     const m = out.trim().match(/\/([a-z0-9-]+)\/$/);
     assert.ok(m, out);
     assert.equal(readJson(path.join(ROOT, m[1], 'topic.json')).pendingAsk, '命令行里问的 "带引号" 的问题\n第二行');
+  });
+  await test('换个条件考我、先让我猜：存进问答，接着看时也带着', async () => {
+    const r = await askOn(slug, 'MOCK_SLOW', { q: '换个条件考我', mode: 'transfer', target: 'abc', guide: 'nope' });
+    let runInfo = null;
+    const end = await stream(r, (o) => { if (o.run) runInfo = o.run; });
+    assert.deepEqual([runInfo.mode, runInfo.target, runInfo.guide], ['transfer', 'abc', null]);
+    const saved = readJson(path.join(ROOT, slug, 'data', 'qa', end.qa.id + '.json'));
+    assert.deepEqual([saved.mode, saved.target, saved.guide], ['transfer', 'abc', undefined]);
+    const g = await stream(await askOn(slug, 'plain', { q: '为什么？', guide: 'predict', mode: 'other', target: 'abc' }));
+    const s2 = readJson(path.join(ROOT, slug, 'data', 'qa', g.qa.id + '.json'));
+    assert.deepEqual([s2.guide, s2.mode, s2.target], ['predict', undefined, undefined]);
+  });
+  await test('认知账本：回答里的 ledger 行并进 topic.json；api/ledger 能改、能删', async () => {
+    const end = await stream(await askOn(slug, 'MOCK_LEDGER', { q: '账本' }));
+    assert.deepEqual(end.qa.blocks, [{ t: 'text', md: '答' }]);
+    const l = readJson(path.join(ROOT, slug, 'topic.json')).ledger;
+    assert.deepEqual(l, { mastered: ['默认网关'], misconceptions: ['以为 IP 就是 MAC 地址'], metaphors: ['数据包 = 信封'] });
+    await stream(await askOn(slug, 'MOCK_LEDGER', { q: '再来一次' }));
+    assert.equal(readJson(path.join(ROOT, slug, 'topic.json')).ledger.mastered.length, 1, '同一条不记两次');
+    const put = async (body) => fetch(`${BASE}/${slug}/api/ledger`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...ORIGIN }, body: JSON.stringify(body) });
+    let r = await put({ ledger: { mastered: ['默认网关（改过）'], misconceptions: [], metaphors: ['数据包 = 信封', '数据包 = 信封'] } });
+    assert.equal(r.status, 200);
+    assert.deepEqual((await r.json()).ledger, { mastered: ['默认网关（改过）'], misconceptions: [], metaphors: ['数据包 = 信封'] });
+    assert.deepEqual(readJson(path.join(ROOT, slug, 'topic.json')).ledger.misconceptions, []);
+    assert.equal((await put({ nope: 1 })).status, 400);
+    r = await fetch(`${BASE}/${slug}/api/ledger`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Origin: 'http://evil.example' }, body: '{"ledger":{}}' });
+    assert.equal(r.status, 403);
+  });
+  let modelSlug = '';
+  await test('盲测复习：api/review 记住了往后推、有点模糊回到 1 天，首页跟着变', async () => {
+    modelSlug = 'models-src';
+    writeJson(path.join(ROOT, modelSlug, 'topic.json'), { schema: 2, slug: modelSlug, title: '模型来源项目', learner: 'l', createdAt: '2026-01-01T00:00:00Z' });
+    writeJson(path.join(ROOT, modelSlug, 'data', 'qa', 'src.json'), { id: 'src', at: '2026-01-01T00:00:00Z', q: '反馈回路是什么？', blocks: [{ t: 'text', md: 'x' }] });
+    writeJson(path.join(ROOT, modelSlug, 'data', 'qa', 'rt1.json'), { id: 'rt1', at: '2026-01-02T00:00:00Z', q: '我来讲', thread: 'rt', retell: { qa: 'src' },
+      blocks: [{ t: 'text', md: '讲对了' }, { t: 'view', kind: 'draw', title: '反馈回路', alt: '一个圈', svg: "<svg viewBox='0 0 100 50'><text x='5' y='20'>圈</text><g data-state='1'><text>乙</text></g></svg>", states: ['甲', '乙'], kept: '2026-01-02T00:00:00Z' }] });
+    const home0 = await getJson('/api/home');
+    const m0 = home0.models.find((m) => m.slug === modelSlug);
+    assert.equal(m0.due, true);
+    assert.equal(m0.ask, '反馈回路是什么？');
+    assert.equal(home0.vault, false);
+    const rv = (body) => post(`/${modelSlug}/api/review`, body);
+    let j = await (await rv({ qa: 'rt1', i: 1, grade: 'good' })).json();
+    assert.deepEqual([j.review.intervalDays, j.review.count, j.due], [4, 1, false]);
+    j = await (await rv({ qa: 'rt1', i: 1, grade: 'good' })).json();
+    assert.equal(j.review.intervalDays, 14);
+    assert.equal((await getJson('/api/home')).models.find((m) => m.slug === modelSlug).review.intervalDays, 14, '首页的缓存没跟着变');
+    j = await (await rv({ qa: 'rt1', i: 1, grade: 'fuzzy' })).json();
+    assert.deepEqual([j.review.intervalDays, j.review.count], [1, 3]);
+    assert.equal(readJson(path.join(ROOT, modelSlug, 'data', 'qa', 'rt1.json')).blocks[1].review.intervalDays, 1);
+    assert.equal((await rv({ qa: 'rt1', i: 1, grade: 'great' })).status, 400);
+    assert.equal((await rv({ qa: 'rt1', i: 0, grade: 'good' })).status, 404, '不是收进来的图');
+    assert.equal((await rv({ qa: '../topic', i: 1, grade: 'good' })).status, 400);
+  });
+  let matSlug = '';
+  await test('带着材料开项目：文件存进 files/、网址和文件进来源；开题带上材料和已有的思维模型', async () => {
+    const b64 = (x) => Buffer.from(x).toString('base64');
+    const q = '帮我读这篇 https://example.com 和 https://arxiv.org/abs/1706.03762';
+    const r = await post('/api/new', { q, files: [{ name: '../../论文.pdf', data: b64('%PDF-1.4\n…') }, { name: 'notes.md', data: b64('# 我的笔记') }, { name: 'notes.md', data: b64('# 同名的第二份') }] });
+    assert.equal(r.status, 200);
+    matSlug = (await r.json()).slug;
+    const dir = path.join(ROOT, matSlug);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'files')).sort(), ['notes-2.md', 'notes.md', '论文.pdf']);
+    assert.ok(!fs.existsSync(path.join(ROOT, '论文.pdf')));
+    const t = await until(() => { const v = readJson(path.join(dir, 'topic.json')); return !v.preparing && v; }, 8000, '开题写完');
+    const urls = t.sources.filter((x) => x.url).map((x) => x.url);
+    assert.deepEqual(urls, ['https://example.com', 'https://arxiv.org/abs/1706.03762'], '学习者的网址在前，开题找到的同一个网址不重复');
+    const mine = t.sources.filter((x) => x.path && x.by === 'learner');
+    assert.equal(mine.length, 3);
+    assert.ok(mine.every((x) => x.approved === true && x.path.startsWith(path.join(dir, 'files') + path.sep)));
+    assert.ok(t.sources.some((x) => x.by === 'ai' && x.approved === false), '开题找的路径照旧等批准');
+    const prep = mockCalls().filter((c) => c.prompt.includes('<first_question>\n' + q)).at(-1);
+    const mat = prep.prompt.match(/<materials>([\s\S]*?)<\/materials>/)?.[1] || '';
+    for (const x of ['- https://example.com', '- files/论文.pdf', '- files/notes-2.md']) assert.ok(mat.includes(x), '材料里少了 ' + x + '：' + mat);
+    assert.match(prep.prompt, /<known_models>[\s\S]*- 反馈回路（模型来源项目）[\s\S]*<\/known_models>/);
+    assert.equal((await fetch(`${BASE}/${matSlug}/api/file?name=${encodeURIComponent('论文.pdf')}`)).status, 415);
+    assert.equal((await post('/api/new', { q: 'x', files: [{ name: 'a.exe', data: '' }] })).status, 400);
+    const big = await post('/api/new', { q: 'x', files: [{ name: 'a.txt', data: Buffer.alloc(6 << 20, 97).toString('base64') }] });
+    assert.deepEqual([big.status, (await big.json()).error], [413, 'file_size']);
+  });
+  await test('导出：下载 Markdown（整个项目、一张图）；配了 Obsidian 库就写进库，路径不对的不认', async () => {
+    let r = await fetch(`${BASE}/${modelSlug}/api/export`);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /text\/markdown/);
+    assert.match(r.headers.get('content-disposition'), /filename\*=UTF-8''/);
+    const md = await r.text();
+    assert.match(md, /^---\ntitle: "模型来源项目"/);
+    assert.match(md, /## 复述「反馈回路是什么？」/);
+    assert.match(md, /<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    r = await fetch(`${BASE}/${modelSlug}/api/export?qa=rt1&i=1`);
+    const one = await r.text();
+    assert.match(one, /tags: \[vibe-learning, 思维模型\]/);
+    assert.match(one, /> 复述自「反馈回路是什么？」/);
+    assert.match(one, /状态「乙」/);
+    assert.equal((await fetch(`${BASE}/${modelSlug}/api/export?qa=rt1&i=0`)).status, 404);
+    const ev = (body) => post(`/${modelSlug}/api/export-obsidian`, body);
+    assert.equal((await ev({})).status, 409, '没配库');
+    for (const bad of ['/', HOME, path.join(HOME, '.ssh'), 'relative/dir', '/etc']) {
+      writeJson(path.join(ROOT, 'settings.json'), { obsidianVaultDir: bad });
+      assert.equal((await ev({})).status, 409, '不该认：' + bad);
+    }
+    const vault = path.join(HOME, 'Vault');
+    fs.mkdirSync(vault, { recursive: true });
+    writeJson(path.join(ROOT, 'settings.json'), { obsidianVaultDir: vault });
+    assert.equal((await getJson(`/${modelSlug}/api/rev`)).vault, true);
+    r = await ev({});
+    const j = await r.json();
+    assert.deepEqual([r.status, j.path], [200, 'Vibe Learning/模型来源项目.md']);
+    const note = fs.readFileSync(path.join(vault, j.path), 'utf8');
+    assert.match(note, /!\[\[Vibe Learning\/assets\/models-src-rt1-1-s0\.svg\]\]/);
+    assert.ok(fs.existsSync(path.join(vault, 'Vibe Learning', 'assets', 'models-src-rt1-1-s1.svg')));
+    assert.equal((await (await ev({})).json()).path, j.path, '再导一次覆盖自己导出的那份');
+    const m = await (await ev({ qa: 'rt1', i: 1 })).json();
+    assert.equal(m.path, 'Vibe Learning/反馈回路.md');
+    fs.rmSync(path.join(vault, 'Vibe Learning'), { recursive: true });
+    fs.mkdirSync(path.join(HOME, 'elsewhere'));
+    fs.symlinkSync(path.join(HOME, 'elsewhere'), path.join(vault, 'Vibe Learning'));
+    assert.equal((await ev({})).status, 400, '库里的子目录链到库外，不写');
+    assert.deepEqual(fs.readdirSync(path.join(HOME, 'elsewhere')), []);
+    fs.rmSync(path.join(ROOT, 'settings.json'));
   });
   await test('无头 Chrome：CSP 下学习页照样画得出来', async () => {
     const chrome = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));

@@ -4,16 +4,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import './answer-parse.js';
 
-const { answerBlocks } = globalThis.VLParse;
+const { answerBlocks, ledgerOf } = globalThis.VLParse;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const KEEP_DONE_MS = 60_000; // 写完的回答再留一分钟：页面刚好在这时候来接，也能拿到结果
 
 const ALL = new Map(); // run id → run
 
-// meta：q、thread、anchor、retell、near、card、replace（重试：替换哪个问答）
+// meta：q、thread、anchor、retell、near、card、replace（重试：替换哪个问答）、mode（transfer：换个条件考我）、target（考的是哪个回答）、guide（predict：先让我猜）
 // agent：(handlers) => { done, kill }，见 agent.mjs 的 startAgent
 // save(qa, replaceId)：存盘，返回存下的问答
-export function startRun({ dir, meta, agent, save, log = () => {} }) {
+// ledger(patch)：回答里带着认知账本的新条目（{"t":"ledger",…}），存好回答以后交给它并进 topic.json
+export function startRun({ dir, meta, agent, save, ledger = () => {}, log = () => {} }) {
   const run = {
     id: newId(),
     dir,
@@ -36,7 +37,7 @@ export function startRun({ dir, meta, agent, save, log = () => {} }) {
   });
   run.handle.done.then((r) => {
     let end;
-    try { end = finish(run, r, save); } catch (e) {
+    try { end = finish(run, r, save, ledger, log); } catch (e) {
       log('存回答出错', path.basename(dir), e);
       end = { error: 'save_failed', message: String(e?.message || e).slice(0, 200), text: run.text };
     }
@@ -50,15 +51,22 @@ export function startRun({ dir, meta, agent, save, log = () => {} }) {
 }
 
 // 答完了：解析成块，存盘。中途断了（超时、出错）但已经写出几块的，照样存下，标上 interrupted；点了停止的不存
-function finish(run, r, save) {
+function finish(run, r, save, ledger, log) {
   const text = r.text || run.text;
   const blocks = answerBlocks(text);
-  const base = { id: run.qaId, q: run.meta.q, thread: run.meta.thread, near: run.meta.near, anchor: run.meta.anchor, retell: run.meta.retell };
+  const m = run.meta;
+  const base = { id: run.qaId, q: m.q, thread: m.thread, near: m.near, anchor: m.anchor, retell: m.retell, mode: m.mode, target: m.target, guide: m.guide };
+  // 存好了回答，再把账本的新条目交出去；账本没记上不影响回答
+  const keep = (qa) => {
+    const patch = ledgerOf(text);
+    if (patch) { try { ledger(patch); } catch (e) { log('账本没记上', path.basename(run.dir), e); } }
+    return qa;
+  };
   if (!r.error) {
     if (!blocks.length) return { error: 'empty', message: 'AI 没给出能显示的回答', text };
-    return { done: true, qa: save({ ...base, blocks }, run.meta.replace) };
+    return { done: true, qa: keep(save({ ...base, blocks }, m.replace)) };
   }
-  if (r.error !== 'cancelled' && blocks.length) return { error: r.error, message: r.message, text, qa: save({ ...base, blocks, interrupted: true }, run.meta.replace) };
+  if (r.error !== 'cancelled' && blocks.length) return { error: r.error, message: r.message, text, qa: keep(save({ ...base, blocks, interrupted: true }, m.replace)) };
   return { error: r.error, message: r.message, text };
 }
 
@@ -90,7 +98,7 @@ export const runningIn = (dir) => [...ALL.values()].filter((r) => r.dir === dir 
 
 export function summary(run) {
   const m = run.meta;
-  return { id: run.id, qa: run.qaId, q: m.q, thread: m.thread || '', anchor: m.anchor || null, retell: m.retell || null, near: m.near || null, card: !!m.card, replace: m.replace || null, started: run.started, status: run.status, state: run.state };
+  return { id: run.id, qa: run.qaId, q: m.q, thread: m.thread || '', anchor: m.anchor || null, retell: m.retell || null, near: m.near || null, card: !!m.card, replace: m.replace || null, mode: m.mode || null, target: m.target || null, guide: m.guide || null, started: run.started, status: run.status, state: run.state };
 }
 
 // 存一个问答。replace：重试，旧的那份先挪进 _deleted/，时间、标记、颜色留用旧的

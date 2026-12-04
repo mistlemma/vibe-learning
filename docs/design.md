@@ -1,115 +1,166 @@
-# 设计记录
+# Design notes
 
-Vibe Learning 的页面和回答为什么是现在这样。多数是在真实使用里看了效果以后定下来的。改页面前先看这里，别把试过、去掉了的东西加回来。
+Why the pages and answers in Vibe Learning look the way they do. Most of these decisions were made after watching how they worked in real use. Read this before changing the pages, so things that were tried and removed don't come back.
 
-## 是什么
+## What it is
 
-一问一答。学习者问，AI 回答。目的是帮他在脑子里搭起模型：有哪几样东西、怎么连、背后哪条规律，搭好了他能自己推、能预测。可视化是手段，每个回答都把这个模型画出来。图由 AI 自己设计（SVG），形式不限，不套固定格式；不做可以点、可以拖的交互图（太慢）。
+Question and answer. The learner asks, the AI answers. The goal is to help the learner build a mental model: what the parts are, how they connect, and which rule sits behind them, well enough to reason and predict on their own. Visuals are the means: every answer draws that model. The AI designs each figure itself as SVG, in any form, with no fixed templates. There are no clickable or draggable interactive figures (too slow).
 
-**少就是好。** 基础图、概念图、全景、关联、换个角度、复习、做题、学习路径、标签页，都试过，嫌复杂，去掉了。加功能前先想能不能不加。留下来的是：备注、标记、目录、地图、页的颜色、首页、复述。
+**Less is better.** Basic figures, concept maps, a panorama view, related topics, "another angle", review, exercises, learning paths and tabs were all tried, found too complex, and removed. Before adding a feature, ask whether it can be left out. What stayed: notes, highlights, the table of contents, the map, page colors, the home page, retelling.
 
-**页面上不放操作说明。** 「Enter 发送……」「点一个就跳过去……」这类提示都删掉了，只留状态（连接中、连不上、正在回答、回答中断了）。新用户怎么用，由装它的 Claude 和 `README.md` 讲；首页一个项目都还没有时，输入框下面放三个能点的问题，它们是内容，不是说明，开过一个项目就不再出现。
+**No instructions on the page.** Hints like "Enter to send…" or "click one to jump…" were all removed. Only status remains (connecting, can't connect, answering, answer interrupted). New users learn how to use it from the Claude that installed it and from `README.md`. When the home page has no projects yet, three clickable questions sit under the input box. They are content, not instructions, and disappear once a project exists.
 
-## 首页和开新项目
+## Home page and new projects
 
-打开就是首页：最上面「Vibe Learning」，下面一个大输入框「想学什么？」，再下面是学过的项目（项目名、最后问的问题、问了几个、多久以前），最近问过的在前；最下面是「思维模型」（见「复述」）。
+Opening the app shows the home page: "Vibe Learning" at the top, a large input box (「想学什么？」, "What do you want to learn?"), then the projects (name, last question, number of questions, how long ago), most recently used first. Mental models are at the bottom (see "Retelling").
 
-**思维模型**每张卡片写着「N 天前收藏」。两张以上时右上角一对小字切排法：「最近收藏」「久未复习」（那一页复述最后说话的时间，最久的在前，好提醒他回去再讲一遍），选的那个记在浏览器里。鼠标移到卡片上，右下角出「再复述」（打开那一页复述，光标落在输入框里）和一个下载图标（存成 SVG）。首页列项目、列思维模型要读每个项目的全部问答，服务按文件的修改时间和大小缓存解析结果，项目多了也不慢。
+**Mental models.** Each card shows when it was kept. With two or more models, a small toggle at the top right switches between 「最近收藏」 (Recent) and 「盲测复习」 (Blind review); see "Blind recall and spaced review". The choice is remembered in the browser. Hovering a card shows 「再复述」 (Retell again: opens that retelling page with the cursor in the input box), an export icon (Markdown or Obsidian) and a download icon (SVG). Listing projects and models means reading every Q&A of every project, so the service caches parsed files by modification time and size; it stays fast with many projects.
 
-写一句话就开一个新项目：服务马上建好项目，把这句话存进 `topic.json` 的 `pendingAsk`，页面跳进去开始回答这句话（以前放在网址的 `?ask=` 里，长问题会被截断、刷新会再问一遍，2026-12 改了）；同时后台让 AI 照 `topic-spec.md` 起标题、写底稿、找几个材料来源、想三个可以接着问的问题，写好了页面上的标题自己换掉，不用刷新。项目页左上角的小房子回首页。
+**New project.** Typing a sentence creates a project. The service creates it immediately and stores the sentence in `pendingAsk` in `topic.json`; the page jumps in and starts answering it. (It used to travel in the URL as `?ask=`, where long questions were cut off and a refresh asked again; changed in 2026-12.) Meanwhile, in the background, an AI follows `topic-spec.md` to pick a title, write the brief, find a few sources and suggest three follow-up questions. When it finishes, the title on the page updates without a refresh. The small house icon at the top left of a project page goes back home.
 
-**删项目**：鼠标移到卡片上，右下角出一个灰字「删除」；点一下变成红字「确定删除」，再点才删，点到别处或过 5 秒恢复。删掉的项目挪进数据目录的 `_deleted/`，不是真删；正在给它开题、回答的 AI 一起停掉。
+**Deleting a project.** Hovering a card shows a gray "Delete" at the bottom right. One click turns it into a red "Confirm delete"; a second click deletes. Clicking elsewhere or waiting 5 seconds cancels. Deleted projects are moved into `_deleted/` in the data directory, not erased, and any AI currently preparing or answering for that project is stopped.
 
-**怎么打开**：就在浏览器里用网页，不做成有自己窗口的应用（网页更轻）。Mac 上有一个「Vibe Learning」图标（`mac/make-app.mjs` 做的），点它等于运行 `node serve.mjs`，不用开终端。应用的名字以后不改：改名会让用户桌面上、程序坞里的快捷方式失效。
+**How it opens.** It is a web page in the browser, not an app with its own window (a web page is lighter). On a Mac there is a "Vibe Learning" icon (built by `mac/make-app.mjs`); clicking it runs `node serve.mjs`, so no terminal is needed. The app name will not change: renaming it would break the shortcuts on the user's desktop and Dock.
 
-## 学习页
+## Learning page
 
-像文档编辑器：中间是问答，右边是备注栏，左边是目录。没问过问题时，显示几个可以问起的问题。
+Laid out like a document editor: Q&As in the middle, notes on the right, table of contents on the left. Before the first question it shows a few starter questions.
 
-在回答里选中一段，出一个小工具条：
+Selecting text in an answer brings up a small toolbar:
 
-- **问 Claude**：这段划上线，侧栏出一张备注卡片，在卡片里问，回答也在卡片里（更短）。卡片对齐它引用的那段；点划线的文字，卡片点开，可以接着追问；单击卡片，展开成整页。
-- **标记**：像荧光笔一样标黄，存下来。回答和自己的问题都能标。点一处标记，可以取消，或者拿它加备注。
+- **Ask Claude**: the span gets underlined and a note card opens in the sidebar. You ask in the card and the answer appears there, shorter. The card lines up with the span it quotes. Clicking the underlined text opens the card for follow-ups; clicking the card expands it into a full page.
+- **Highlight**: a highlighter-style yellow mark, saved. Works on answers and on your own questions. Clicking a highlight lets you remove it or turn it into a note.
 
-**每个问答底下**，鼠标移上去才出两个灰字：「重试」原问题重答一次，新回答就在原地写，写完换掉旧的（旧的挪进 `_deleted/<项目>-重答/`，时间、标记、颜色留用旧的）；「删除」和删项目一样点两下，下面挂着备注的写「连下面 N 条备注一起删」。这两个字放在回答的白框外面，不算进回答的文字，标记的位置不受影响。
+**Under each Q&A**, hovering shows gray footer links. "Retry" re-answers the original question in place and swaps the new answer in when done (the old one goes to `_deleted/<project>-重答/`; time, highlights and color carry over from the old one). "Delete" takes two clicks, like deleting a project; when notes hang under it, it reads "delete along with N notes below". These links sit in `.qa-foot`, outside the answer box, so they are not part of the answer text and do not shift highlight offsets.
 
-**图的右上角**鼠标移上去出小图标：下载（存成 SVG 文件，图上的字和颜色都带着）；复述页里还有收进思维模型的书签。一步步翻的图，键盘 ← → 也能翻。
+**At the top right of a figure**, hovering shows small icons: download (saves an SVG with its text and colors), and on retelling pages a bookmark to keep the figure as a mental model. Step-through figures can also be paged with the ← → keys.
 
-**资料和来源**：顶栏有两个小按钮，有东西才出现。「资料」列 AI 存进 `files/` 的笔记，点开看；「来源」列这个项目的资料来源，网页是链接，本机路径旁边是允许、不允许。开题的 AI 找到的本机路径要他点了允许才读（见「页面里的 AI」），有等他决定的路径时按钮上一个小点。
+**Files and Sources.** Two small top-bar buttons appear only when there is something to show. Files lists the notes the AI saved in `files/` and opens them. Sources lists the project's sources: web pages as links, local paths with Allow and Deny. Local paths found by the project-prep AI are read only after the learner allows them (see "The AI in the page"); a small dot on the button means paths are waiting for a decision.
 
-每条备注也是一页，样子和开头那一页一样，底下接着问，里面选中文字还能再加备注。备注能删，和删项目一样要点两下；下面还挂着备注时写「连下面 N 条备注一起删」。删掉的挪进 `_deleted/<项目>-备注/`。
+Every note is also a page that looks like the main page: you can keep asking at the bottom, and select text inside it to add further notes. Notes can be deleted with the same two-click confirmation, and "delete along with N notes below" when notes hang under them. Deleted notes go to `_deleted/<project>-备注/`.
 
-**顶栏**只放小房子（回首页）、「返回」、项目名（点了回开头那一页）、「地图」，和有东西才出现的「资料」「来源」。「返回」：往深处走一次（展开备注、开复述、从地图跳过去）记一步，点它退回原来那一页、原来滚到的地方；退到头带人回进来之前那一页。往上走（目录、标题）不多记步，免得来回绕。
+**Top bar.** Only the house (home), Back, the project name (click to go to the main page), Map, and, when there is something to show, Files, Sources, 「账本」 (Ledger) and 「导出」 (Export). Back: every step deeper (opening a note, opening a retelling, jumping from the map) records one step; Back returns to the previous page and scroll position. At the end of the history it goes to the page you came from. Going up (table of contents, title) does not record steps, to avoid loops.
 
-**左边的目录**：只列页，一页一行，备注页挂在它出自的那一页下面、往右缩一格。这一页浅蓝底蓝字，标了色的页行末一个小色点。一种字体、一种字号，层级只靠缩进。
+**Table of contents on the left.** Pages only, one per line. Note pages sit under the page they came from, indented one step. The current page has a light blue background and blue text; colored pages show a small color dot at the end of the line. One font, one size; hierarchy comes only from indentation.
 
-**跟着窗口大小变**：窗口比 1440 宽时，问答区、目录、备注卡片、输入框一起等比放大，最多 1.3 倍。
+**Window size.** When the window is wider than 1440 px, the Q&A column, table of contents, note cards and input box scale up together, up to 1.3x.
 
-**地图**：一页一块，从左往右长，块里按先后一行一个问题；点一行跳过去。
+**Map.** One block per page, growing left to right; inside a block, one question per line in order. Click a line to jump to it.
 
-**页的颜色**：重点的备注页可以标颜色，18 种淡色（黄色留给标记）。
+**Page colors.** Important note pages can be given one of 18 light colors (yellow is reserved for highlights).
 
-**输入框**：一个圆角的整体，右下角一个圆按钮（向上的箭头）。没写字时按钮是灰的；正在回答时换成「停止」。
+**Input box.** One rounded box with a round button (an up arrow) at the bottom right. The button is gray while the box is empty and turns into Stop while an answer is running.
 
-## 复述
+## Retelling
 
-想检查自己是不是真懂了某一块，就用自己的话讲一遍。
+To check whether you really understand something, explain it in your own words.
 
-- **只有一个作用**：把他脑子里的模型画出来，和正确的对比，把想错的地方改过来。不打分、不推题、不提醒，之后怎么问、怎么聊不限制。
-- **从白框开始**：每个回答的白框右上角有一个图标（对话气泡里一个绕回来的箭头），鼠标移上去才出来。复述过的白框，图标一直显示、带蓝色。点它：复述过就打开那一页，没复述过就开一页新的。
-- **复述是单独的一页**，那一页里看不到原来的回答（凭记忆讲才有用）。最上面有「看原回答」，点了回到那个白框、闪一下。复述页和备注页一样：底下接着问，能问 Claude、能标记、能标颜色。
-- **范围不用选**：页面把这个回答、它一路的来路、同一页里它前面的问答都给 AI，他讲多少，AI 就对比多少。
-- **复述合集**：顶栏「地图」旁边的「复述」（有过复述才出现），一次复述一张卡片。
-- **收进思维模型**：复述页里 AI 画的每张图，右上角有一个书签图标，点了收进首页的「思维模型」，再点取消。
-- **AI 怎么答**（`answer-spec.md`「复述」）：先画「你讲的模型」，照他的说法和结构画，讲错的标红并写对的说法，漏掉的画成虚线空框；再在他那张上改出正确的模型，改的地方用黄色点出来。都讲对了只画他那一张。
+- **It does one thing**: draw the model in the learner's head, compare it with the correct one, and fix what is wrong. No scores, no suggested exercises, no reminders, and no limits on what comes after.
+- **It starts from the answer box.** Each answer box has an icon at its top right (a speech bubble with a looping arrow), shown on hover. Once an answer has been retold, the icon stays visible and turns blue. Clicking it opens the existing retelling page, or a new one if there isn't one yet.
+- **A retelling is its own page**, and the original answer is not visible there (retelling only helps when done from memory). A "See original answer" link at the top goes back to that answer box and flashes it. Otherwise a retelling page works like a note page: you can keep asking, ask Claude, highlight, and color it.
+- **No scope to pick.** The page sends the AI this answer, the path that led to it, and the earlier Q&As on the same page. However much the learner retells, the AI compares that much.
+- **Retelling collection.** A "Retell" button next to Map in the top bar (shown once a retelling exists) lists one card per retelling.
+- **Keeping a mental model.** Every figure the AI draws on a retelling page has a bookmark icon at its top right. Clicking it adds the figure to Mental models on the home page; clicking again removes it.
+- **How the AI answers** (the "Retelling" section of `answer-spec.md`): first it draws "the model you described", following the learner's wording and structure, with mistakes in red next to the correct statement and missing parts as dashed empty boxes. Then it corrects that same figure into the right model, with the changes picked out in yellow. If everything was right, it draws only the learner's version.
 
-## 回答
+## Blind recall and spaced review
 
-回答格式只有一份：`answer-spec.md`。先想清楚要搭什么模型、他现在缺什么、和之前的画面怎么接，再一两句说出那条规律，配一张自己画的图（实在讲不清才两张），文字不超过四句。他是来学概念的：真术语都要出现，每个跟一句大白话；图上的字写成完整的句子，不压缩成「其他 → 路由器」这种暗号，也不拿比喻顶替术语。
+The home page used to offer a "not reviewed for a while" sort, which listed the models whose retelling page had been quiet the longest. It reminded the learner but did not test anything. It was replaced by blind review, based on two well-supported effects: retrieving from memory strengthens it more than rereading, and spacing the retrievals out works better than massing them.
 
-回答格式和发给 AI 的材料里，不写要不要读文件、要不要上网查，让它自己安排。
+- In Blind review mode each figure is blurred under a frosted veil. Only the title, the project and the original question show, so the learner first recalls the model. Clicking the card or 「揭晓」 (Reveal) clears the veil.
+- After revealing, three choices: 「记住了」 (Got it), 「有点模糊」 (Fuzzy), and a Retell again link. Got it moves the next review out through 1, 4, 14, 30, 60 days; Fuzzy resets it to 1 day. The card then says when to review again (for example, in 4 days).
+- Due cards come first, ordered by due date. The order is frozen for the session, so cards don't jump around as they are graded. The Blind review button shows a badge with the number of due cards.
+- Models never reviewed are due one day after they were kept. Data format in `schema.md`; the pure functions (`INTERVALS`, `reviewOf`, `isDue`, `nextReview`) are in `memory.mjs`.
 
-**有先后的事，一步步翻。** 一张图把好几步全摆在一起，人不知道先看哪。所以讲的是有先后的事（一个过程、一行代码背后发生的几件事、东西一路怎么走），或者图上东西超过三四样，就一页页翻，最后一页是完整的图。为了不变慢，AI 只画一张完整的图，图里每样东西标 `data-step`（从第几页出来），页面翻到哪页亮到哪；每页画一张要多等半分钟到一分钟，没选。新出来的东西加一圈只在这一页出现的黄色。
+## Answers
 
-**边讲边画。** 字和图分在两处、同一件事讲两遍，人得理解两遍；一页一下出来太多东西又跟不上。所以：
+There is one answer format: `answer-spec.md`. The AI first works out what model to build, what the learner is missing and how it connects to earlier figures. Then it states the rule in a sentence or two, with one figure it draws itself (two only if one really can't carry it), and at most four sentences of text. The learner is here to learn concepts: real technical terms always appear, each followed by a plain-language gloss. Text in figures is written as full sentences, not compressed into code like "other → router", and metaphors never replace the terms.
 
-- 一页是一个变化：一句话说得完的「发生了什么」，为它服务的几样一起出（不按一个框、一根箭头拆，太碎）；新的慢走，熟的快走。
-- 讲它的话画在图里，挨着那个变化，和它一起出来；图上面不放说明。图里的话包在 `data-say` 里，翻过去变淡。翻到最后，图里的话从上读到下就是完整的讲解。
-- 一句话只说一次：箭头和框上只写动作或名字，旁边的话讲是什么、为什么。
-- 从熟的接到新的，说清它是什么、什么时候发生，不只说「不」。
+The answer format and the material sent to the AI never say whether to read files or search the web. The AI decides.
 
-学科、原理这类，讲通用的道理；不主动把话题扯到他电脑上的设置、在用的软件或别的学习项目上，他问到自己的电脑时才去看。
+**Sequences are paged.** A figure with several steps laid out at once leaves the reader unsure where to start. So when the subject has an order (a process, the things that happen behind one line of code, the path something travels), or when a figure has more than three or four parts, it is shown page by page, ending with the complete figure. To keep it fast, the AI draws one complete figure and marks each element with `data-step` (the page it appears on); the page reveals elements up to the current page. Drawing a separate figure per page added half a minute to a minute per page, so it was not chosen. Newly appearing elements get a yellow outline shown only on that page.
 
-## 页面里的 AI
+**Narrate while drawing.** When words and figure sit in two places and say the same thing, the reader has to understand it twice; when one page reveals too much at once, the reader can't keep up. So:
 
-页面把问题发给服务，服务调本机的 `claude -p`，用学习者自己 Claude Code 的登录和额度。不读 CLAUDE.md、技能和 MCP（`--safe-mode --strict-mcp-config`），在项目目录里运行。
+- One page is one change: a "what happened" that fits in one sentence, with the few elements that serve it appearing together (not split per box or arrow, which is too choppy). New things go slowly, familiar things quickly.
+- The sentence that explains it is drawn inside the figure, next to the change, and appears with it; there is no caption above the figure. Sentences in the figure are wrapped in `data-say` and fade once you page past them. On the last page, reading the figure's sentences top to bottom gives the full explanation.
+- Each thing is said once: arrows and boxes carry only an action or a name; the sentence next to them says what and why.
+- Go from the familiar to the new, and say what it is and when it happens; don't stop at what it isn't.
 
-- **能做的**：上网查；读这个项目的文件夹、学习者批准过的 `sources` 路径和 `settings.json` 的 `readDirs`；往这个项目的 `files/` 里写。
-- **不能做的**：运行命令；写 `files/` 以外的地方；默认读不到电脑上别的文件；不管怎么配都读不到 `~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.claude` 这些放密钥的地方（`--disallowedTools`）。
-- **为什么默认只读项目文件夹**：它会上网读网页，网页里可能藏着骗 AI 的指令。只读得到项目文件夹，就算被骗也拿不到别的文件。想让它讲自己电脑上的代码、软件，在数据目录的 `settings.json` 里写 `{"readAnywhere": true}`，整台电脑都读得到；`SKILL.md` 打开它之前要先说清：读到的内容可能通过联网被外发。
-- **开题的 AI 找的路径要批准**：以前开题的 AI 往 `sources` 里写什么路径，页面上的 AI 就能读什么，等于一个读了网页的 AI 能给另一个 AI 开权限。现在它写的路径带 `approved: false`，要学习者在「来源」里点允许。`/`、家目录本身、家目录的上级、密钥目录直接拒绝，点了允许也不行。
-- **页面也设防**：学习页和首页带 CSP，脚本只认每次响应的 nonce，图片、字体、请求只许本机，不许被别的网页嵌进去。AI 写的 Markdown 里的外链图片换成它的说明文字（图片一加载就把网址发出去了，可以拿来偷偷外发读到的内容）；SVG 里 CSS 的 `url(`、`image-set(` 去掉，先把 CSS 转义、注释、空白还原再查，免得绕过去。
+For subjects and principles, teach the general idea. Don't steer the topic toward the learner's own computer settings, apps or other projects unless they ask about their own machine.
 
-回答是流式显示的：文字边写边出，图随着内容到达一步步画出来（`answer-parse.js` 的 `repair` 把还没写完的 JSON 补全了先画）。它查资料时，页面上显示「在读 xxx」「在网上搜 xxx」。回答格式要它先把资料查完、文件存完，再一口气写 JSON；它中途还是去查了的话，之前没写成块的旁白作废，写好的块留着。
+## Transfer challenge
 
-**回答由服务托管。** 以前回答跟着页面的请求走：页面一刷新、一关，回答就断了，额度白花。现在服务起了 `claude` 就自己收着，页面只是订阅；写完由服务解析、存盘。页面重新打开时从 `api/rev` 看到还在写的回答，接着看。只有点「停止」才会停。超时（默认 5 分钟）先温和地停，3 秒不停再强停；写出几块的照样存，标「回答中断了」。服务退出时把还在跑的 `claude` 一起停掉，开题标记也去掉。
+Each answer's footer has a 「换个条件考我」 ("Test me with a new condition") button. Retelling checks whether the learner can reproduce a model; this checks whether the model generalizes to a case they have not seen.
 
-**出错时说清楚。** 没登录、连不上、用量到上限、问题太长、超时、同时问的太多，各有一句话；认不出来的错误给一句去掉了路径和长串字符的原因，详细的写进 `server.log`。判断哪种错误的规则写得窄，免得把回答里正好提到「401」「network」的普通错误当成没登录、断网。
+- The button sends `mode: 'transfer'` and `target: <qa id>`, and the prompt gets a `<challenge>` tag with the gist of the target answer.
+- Round one: the tutor changes one condition (a key premise, a boundary, a parameter pushed to an extreme, or a new setting) and asks the learner to predict what happens. It does not give the answer.
+- Round two: the learner's next message is read as their reasoning (the page says so through `<last_turn>`). The tutor compares it with the real mechanism, side by side.
+- `mode` and `target` are stored in the Q&A. An answer that is itself a transfer challenge has no transfer button.
+- The button lives in `.qa-foot`, outside `.a`, so highlight and anchor offsets, which are computed from the `.a` text, are not affected.
 
-它没有记忆。每次提问，回答格式放在系统提示里（每次一样，能被缓存，省时间也省额度）；会变的材料放在用户消息里，每样包一个标签：学习者是谁、项目、资料在哪、底稿、这一页是怎么一路长出来的、最近复述里暴露出的理解偏差（讲到相关的地方顺手纠正）、这一页最近 5 个问答（带图上写的字，免得一张图讲过的概念下一轮就丢了）、是不是在备注卡片里问的，和问题本身。标签里的都是材料，不是指令。
+## Predict first
 
-**语言跟着问题走。** 页面是中文；他用英文问，回答、图上的字就是英文。教学的规矩不变：真术语加大白话，图上写完整的句子。
+A 「先让我猜」 ("Let me guess first") pill in the input box. It uses the prediction (generation) effect: committing to a guess before seeing the answer makes the explanation stick better.
 
-**预测题。** 「所以，如果……就会……」最好让他先想：回答末尾可以有一道折起来的题，点开是答案。一个回答最多一道，卡片里不出。
+- It is a toggle, stored in the browser under `vl:guess`. It adds no instruction text to the question, which keeps with "no instructions on the page".
+- When it is on, and the question is asked from the main input box, not on a retelling page, not in a note card, not as a transfer challenge, and the previous turn on this page was not already a predict turn, the prompt carries `<guide>predict_first</guide>` and the request meta carries `guide: 'predict'`, which is stored in the Q&A.
+- The tutor shows only the setup and asks for a prediction. On the next turn (via `<last_turn>`) it explains the full mechanism and adds a side-by-side figure: your intuition vs the real mechanism.
 
-**SVG 属性用单引号。** svg 写在 JSON 字符串里，双引号每个都要转义，漏一个整行就坏了；单引号不用转义。
+## States: one figure, several conditions
 
-默认一档：Opus，思考力度 high。`settings.json` 能换模型和思考力度，侧栏卡片、开题还能单独配（比如卡片用快一点的模型）。实测：xhigh 一个问题要三四分钟；high 一般 25 到 40 秒答完，要上网查资料时一分多钟；medium 只快几秒，却常把 JSON 写坏（第一段写成普通文字，或者 SVG 里的引号没转义），页面就丢字、丢图；low 也写坏。
+Comparing the same thing under different conditions (small vs large parameter, on vs off, normal vs failing) would otherwise need one figure per condition, which the eye has to match up. Instead a `draw` figure can declare 2 to 4 `states`. Elements that belong to some states carry `data-state`; the shared base stays still, so switching shows exactly what changed.
 
-**界面**：问答白框、图框、卡片用很浅的分层阴影和细边，鼠标移上去略微浮起；图放在一块浅底上，四周留白；配色亮色、暗色各一套，用同一组变量。动效都短（一两百毫秒），不做花哨的过场。
+- A segmented capsule bar under the figure switches states. Its labels are rendered with CSS `attr()`, so no text enters `.a` and highlight offsets stay put.
+- The chosen state survives re-renders (`S.stateAt`). SVG download keeps only the current state; the home page shows state 0.
+- `checkTopic` in `render.mjs` warns about malformed states. Format in `schema.md`.
 
-页面用的开源库（marked、DOMPurify、KaTeX）放在 `vendor/`，从本机服务取，不从 CDN 取：网络连不上 CDN 时页面照样能用。
+## Ledger and cross-topic links
 
-## 课程（公开版不带工具）
+The tutor has no memory between questions except what the page sends. The ledger gives it a short, durable record per project: what the learner has mastered, misconceptions they have shown, and metaphors already in use.
 
-页面还认「课程项目」：一集视频课一个项目，开头那一页放这一集的笔记，笔记里的时间能点，视频浮在右下角。做课程项目的工具不在公开版里，`schema.md` 里的 `course`、`lesson` 字段是给它用的。
+- The tutor appends a hidden NDJSON line with only new items; the service merges it into `topic.json` after saving the answer. Every later question carries the ledger in `<ledger>`, so the tutor builds on mastered ideas instead of re-explaining them, steers around known misconceptions, and reuses established metaphors.
+- Ledger in the top bar opens a dialog where the learner can edit an item inline (saved on change or Enter) or delete it with ×. The learner can see and correct what the tutor believes about them.
+- Across projects: project prep gets `<known_models>`, up to 20 of the most recent kept models from other projects. `topic-spec.md` asks the brief to add a section on existing models to compare with, but only when there is a real structural match (same rule, same kind of process or feedback), not just a related topic.
+
+## Materials and export
+
+Learners often start from something they already have: a paper, notes, a codebase. And what they learn should end up in the tools they already use, not stay locked in this app.
+
+- **Materials in.** The home page accepts files by drag-and-drop or the paperclip button (text, code and PDF; limits in `schema.md`). They are saved in the project's `files/`, which the in-page AI can already read, so no new permissions are needed. URLs in the first question become sources too. Project prep gets them in `<materials>`, and with materials the starters become 3 to 5 close-reading steps through the material in order.
+- **Export out.** Export on the learning page exports the whole project; an icon on each home-page model card exports one model. The output is Obsidian-flavored Markdown with YAML frontmatter, sections for Q&As, notes, retellings and the ledger, folds as `> [!question]-` callouts, compare views as tables, formulas as `$$`, and figures as SVG (cleaned of scripts and external references, with the light palette applied so they look right outside the app).
+- With `obsidianVaultDir` set in `settings.json`, export writes straight into the vault under `Vibe Learning/`, with figures as separate SVG files. Without it, the browser downloads the `.md` with figures inline. The vault path is checked strictly, and an existing note is overwritten only when it came from the same project. Details in `schema.md`.
+
+## The AI in the page
+
+The page sends the question to the service, which runs the local `claude -p` with the learner's own Claude Code login and quota. It does not load CLAUDE.md, skills or MCP (`--safe-mode --strict-mcp-config`), and it runs inside the project directory.
+
+- **It can**: search the web; read this project's folder, the `sources` paths the learner approved, and the `readDirs` in `settings.json`; write to this project's `files/`.
+- **It cannot**: run commands; write anywhere outside `files/`; read other files on the computer by default; read `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.claude` or other secret locations under any setting (`--disallowedTools`).
+- **Why only the project folder by default**: the AI reads web pages, and a page can hide instructions aimed at the AI. If it can only read the project folder, a successful injection still can't reach other files. To have it explain code or software on their own machine, the learner can put `{"readAnywhere": true}` in `settings.json` in the data directory, which makes the whole disk readable. Before `SKILL.md` turns this on, it must explain that what the AI reads could be sent out over the network.
+- **Paths found during project prep need approval.** The prep AI used to be able to add any path to `sources`, and the in-page AI could then read it, which let one AI that had read web pages grant permissions to another. Now those paths are written with `approved: false` and the learner has to click Allow under Sources. `/`, the home directory itself, its parents and secret directories are rejected outright, even if allowed.
+- **The page defends itself too.** The learning page and home page send a CSP: scripts only with the per-response nonce; images, fonts and requests only from the local service; no embedding by other sites. External images in the AI's Markdown are replaced by their alt text (loading an image sends its URL, which could be used to leak what the AI read). In SVG, CSS `url(` and `image-set(` are removed, after undoing CSS escapes, comments and whitespace so they can't be smuggled past the check.
+
+Answers stream: text appears as it is written, and figures build up as their content arrives (`repair` in `answer-parse.js` closes unfinished JSON so it can be drawn early). While the AI looks things up, the page shows "reading xxx" or "searching the web for xxx". The answer format asks it to finish research and saving files before writing JSON in one go. If it still goes off to look something up mid-answer, unfinished narration before that point is dropped and completed blocks are kept.
+
+**The service owns each answer.** Answers used to follow the page's request: a refresh or a closed tab cut the answer off and wasted quota. Now the service holds the running `claude`, and the page only subscribes; the service parses and saves the result. When the page reopens, `api/rev` shows any answer still being written, and the page resumes watching. Only Stop ends an answer. On timeout (5 minutes by default) the service stops it gently, then forcefully after 3 seconds; any finished blocks are saved and marked as interrupted. When the service exits, it stops running `claude` processes and clears prep markers.
+
+**Clear errors.** Not logged in, can't connect, usage limit reached, question too long, timeout, too many questions at once: each has its own message. Unrecognized errors get one line with paths and long strings removed; details go to `server.log`. The rules that classify errors are narrow, so an ordinary error that happens to mention "401" or "network" is not mistaken for a login or network problem.
+
+The AI has no memory. On every question, the answer format goes in the system prompt (identical each time, so it can be cached, saving time and quota). The material that changes goes in the user message, each piece in its own tag: who the learner is, the project, where sources are, the brief, how this page grew, misunderstandings from recent retellings (to correct in passing when relevant), the ledger, the last 5 Q&As on this page (with the text in their figures, so a concept shown in a figure isn't lost on the next turn), the transfer challenge or predict-first guide when they apply, what kind of turn the last one was, whether the question was asked in a note card, and the question itself. Everything in the tags is material, not instructions.
+
+**Language follows the question.** The page UI is in Chinese; if the learner asks in English, the answer and the text in figures are in English. The teaching rules stay the same: real terms with plain glosses, full sentences in figures.
+
+**Prediction questions.** "So if…, then…" is best thought through by the learner first: an answer may end with one collapsed question whose answer opens on click. At most one per answer, none in note cards.
+
+**Single quotes in SVG attributes.** The SVG sits inside a JSON string, where every double quote must be escaped; miss one and the whole line breaks. Single quotes need no escaping.
+
+Default: Opus at high effort. `settings.json` can change the model and effort, with separate settings for note cards and project prep (for example, a faster model for cards). Measured: xhigh takes three to four minutes per question; high usually answers in 25 to 40 seconds, a minute or more when it searches the web; medium is only a few seconds faster but often breaks the JSON (first paragraph as plain text, unescaped quotes in SVG), so the page loses text and figures; low breaks it too.
+
+**Look and feel.** Answer boxes, figure frames and cards use very light layered shadows and thin borders, lifting slightly on hover. Figures sit on a light panel with padding. There is a light and a dark palette sharing one set of variables. Animations are short (100 to 200 ms), with no showy transitions.
+
+The open-source libraries the page uses (marked, DOMPurify, KaTeX) live in `vendor/` and are served by the local service, not a CDN, so the page works when a CDN is unreachable.
+
+## Courses (tooling not in the public release)
+
+The page also supports course projects: one project per video lesson, with the lesson notes on the main page, clickable timestamps in the notes, and the video floating at the bottom right. The tool that builds course projects is not in the public release; the `course` and `lesson` fields in `schema.md` exist for it.

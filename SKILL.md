@@ -31,12 +31,19 @@ EOF
 
 The command starts the service if needed, creates the project, prints its URL and opens it. The page answers the first question by itself. Tell the user the answer is coming in the browser.
 
+Links in the first question are added to the project's sources. To study the user's own files (Markdown, text, code or PDF, up to 5 files of 5 MB each), have them drop the files on the home page or use the paperclip there; the files are copied into the project's `files/` folder and the first questions become a reading route through them.
+
 ## How to use it (tell the user)
 
 - Type what you want to learn on the home page and press Enter. The AI explains while it draws; step-by-step pictures have a pager, and the ← → keys also flip pages.
 - Select any passage you don't understand and click "问 Claude". The Q&A opens beside it; you can keep asking there or expand it into a full page.
 - Hover over an answer to retry it or delete it. Use the download icon on a picture to save it as an SVG file.
-- To check your understanding, click the retell icon at the top right of an answer and explain it in your own words. The AI draws your version and corrects it. You can keep the corrected picture in "思维模型" on the home page and come back to retell it later.
+- To check your understanding, click the retell icon at the top right of an answer and explain it in your own words. The AI draws your version and corrects it. You can keep the corrected picture in "思维模型" (mental models) on the home page.
+- Kept models come back for review on a spaced schedule (1, 4, 14, 30, 60 days). On the home page, switch to "盲测复习" (blind review): the picture is blurred, you recall it from the title and the original question, click to reveal, then mark "记住了" (got it) or "有点模糊" (fuzzy).
+- "换个条件考我" under an answer changes one condition and asks you to reason out what happens before the AI explains. The "先让我猜" toggle next to the input asks for your guess first on every new question.
+- Some pictures have a row of states under them (e.g. before / after). Click to switch.
+- "账本" (ledger) in the top bar shows what the AI has noted you mastered, got wrong, and the metaphors you use. Edit or delete any item there.
+- "导出" (export) in the top bar saves the project as Markdown; each model card on the home page has an export icon too. With an Obsidian vault configured (see Settings) it writes into the vault instead.
 - "资料" in the top bar lists the notes the AI saved for this project. "来源" lists the project's sources; local folders the AI suggested are only read after you allow them there.
 - Answers use the user's own Claude Code quota (Opus by default), which costs more than ordinary chat. Learning records stay on this machine in `~/.vibe-learning/`.
 
@@ -58,8 +65,13 @@ Everything lives in `~/.vibe-learning/`. Edit the JSON by hand. When a file alre
 | `readDirs` | Extra folders every project may read, e.g. `["~/code/my-app"]` | none |
 | `readAnywhere` | Let the tutor read any file on the machine | `false` |
 | `env` | Extra environment variables for `claude`, e.g. a proxy or API base URL | none |
+| `obsidianVaultDir` | Obsidian vault to export into, e.g. `"~/Documents/Notes"` | none (export downloads a `.md`) |
 
 `effort` is one of `low`, `medium`, `high`, `xhigh`, `max`. Changes apply from the next question.
+
+### Exporting to Obsidian
+
+Set `obsidianVaultDir` to the vault's folder. It must be an absolute path (or start with `~/`) to a folder that exists. The service refuses `/`, the home folder itself and secret folders. Exports go to `<vault>/Vibe Learning/<title>.md`, with figures as SVG files in `<vault>/Vibe Learning/assets/`, embedded with `![[...]]`. Exporting the same project again overwrites its own note only; a different note with the same name is left alone and the export gets a new name. Without a vault, the export downloads a `.md` file with the figures inline.
 
 ### Letting it read files on this computer
 

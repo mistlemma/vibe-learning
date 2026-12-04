@@ -83,12 +83,26 @@
     return toBlocks(objs, objs.length ? '' : t);
   }
 
-  // 工具调用前说的话：已经写成完整块的留下，没成块的旁白丢掉
+  // 工具调用前说的话：已经写成完整块的留下（账本那一行也留下），没成块的旁白丢掉
   function keepBlocksText(text) {
     const t = String(text == null ? '' : text);
     const objs = scan(t).objs;
-    const blocks = toBlocks(objs, '');
-    return blocks.length ? blocks.map((b) => JSON.stringify(b)).join('\n') + '\n' : '';
+    const kept = toBlocks(objs, '').concat(objs.filter(isLedger));
+    return kept.length ? kept.map((b) => JSON.stringify(b)).join('\n') + '\n' : '';
+  }
+
+  // 认知账本：回答末尾一行不显示的 {"t":"ledger","mastered":[…],"misconceptions":[…],"metaphors":[…]}，
+  // 写这一轮新确认的条目。页面不画它（toBlocks 不认），服务存回答时取出来并进 topic.json 的 ledger。几行就合在一起
+  const LEDGER_KEYS = ['mastered', 'misconceptions', 'metaphors'];
+  const isLedger = (o) => !!o && typeof o === 'object' && o.t === 'ledger';
+  function ledgerOf(text) {
+    const out = { mastered: [], misconceptions: [], metaphors: [] };
+    let any = false;
+    for (const o of scan(String(text == null ? '' : text)).objs) {
+      if (!isLedger(o)) continue;
+      for (const k of LEDGER_KEYS) for (const x of Array.isArray(o[k]) ? o[k] : []) if (str(x)) { out[k].push(String(x).trim()); any = true; }
+    }
+    return any ? out : null;
   }
 
   // 从回答里取出第一个完整的 JSON 对象（前后多了几句话也不怕）。开题用
@@ -125,5 +139,5 @@
     return all.length > n ? all.slice(0, n) + '…' : all;
   }
 
-  g.VLParse = { KINDS, scan, repair, toBlocks, answerBlocks, keepBlocksText, parseObject, svgWords };
+  g.VLParse = { KINDS, scan, repair, toBlocks, answerBlocks, keepBlocksText, ledgerOf, parseObject, svgWords };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

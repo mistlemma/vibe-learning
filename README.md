@@ -1,84 +1,92 @@
 # Vibe Learning
 
-想学什么，写一句话。AI 回答你的时候，会一边讲一边把背后的道理画成一张图：有哪几样东西、它们怎么连、背后是哪条规律。看懂了图，你就能自己往下推。
+Type what you want to learn. The AI answers and draws the idea as it goes: the parts, how they connect, and the rule underneath. Once the picture makes sense, you can work out the next step yourself.
 
-它在你自己的 Mac 上运行，用你自己的 Claude Code。
+It runs on your own Mac and uses your own Claude Code.
 
-![首页：写一句想学的](docs/images/home.png)
+![Home page: type what you want to learn](docs/images/home.png)
 
-![一步步翻的图：每页出一个变化，讲它的话就画在旁边](docs/images/step.png)
+![A step-by-step figure: each page adds one change, with the explanation drawn next to it](docs/images/step.png)
 
-![翻到最后，整张图连起来](docs/images/answer.png)
+![The last page shows the whole picture](docs/images/answer.png)
 
-## 能做什么
+## What it does
 
-- **每个回答一张 AI 自己画的图**。图上写真名字（术语），每个跟一句大白话。讲的是有先后的事，图会一页一页翻：每页出一个变化，讲它的那句话就画在旁边，像老师在白板上边讲边画。
-- **哪段没看懂，选中它接着问**。问答挂在旁边的备注里，备注还能展开成一整页，里面再选中再问。
-- **记着你一路是怎么问下来的**。左边的目录、顶上的地图，重点的页可以标颜色。
-- **复述**：想看看自己是不是真懂了，用自己的话讲一遍。AI 把你讲的画出来，和正确的对比，改掉想错的地方。改好的图可以收进首页的「思维模型」。
-- **都在你自己的电脑上**：学习记录存在本机，提问用的是你自己的 Claude Code 登录和额度。
+- **Every answer comes with a diagram the AI draws itself.** Labels use the real terms, each with a plain-language gloss. When the answer is a sequence, the figure pages through it one change at a time, like a teacher drawing on a whiteboard.
+- **Select anything you don't get and ask about it.** The follow-up sits in a note beside the answer. Notes can open as full pages, and you can keep selecting and asking inside them.
+- **Your path is kept.** A table of contents on the left, a map at the top, and colors for the pages that matter.
+- **Retell.** Explain an answer in your own words. The AI draws your version, compares it with the real one and fixes what's off. Keep the corrected figure as a mental model on the home page.
+- **Blind review.** Kept models come back on a spaced schedule (1, 4, 14, 30, 60 days). The figure is blurred; you recall it from the title and the original question, reveal it, and mark whether you remembered.
+- **Test the model, not the memory.** "换个条件考我" (change a condition) gives you a new situation to reason through before any answer. "先让我猜" (predict first) asks for your guess before the explanation.
+- **Figures with states.** One diagram can switch between 2–4 conditions (before/after, low/high) with a small toggle under it.
+- **A ledger per project.** The tutor keeps short lists of what you've mastered, what you got wrong, and the metaphors you've built. You can edit or delete any item. New projects are told which models you already have, so the tutor can point out real parallels.
+- **Bring your own material.** Drop Markdown, text, code or PDF files on the home page, or paste links in your first question. The first questions become a reading route through them.
+- **Export to Obsidian.** Export a project or a single model as Markdown with frontmatter and the diagrams as SVG, either as a download or straight into your vault.
+- **Everything stays local.** Learning records live on your machine, and questions go through your own Claude Code login and quota.
 
-## 安装
+## Install
 
-需要一台 Mac，装好并登录了 [Claude Code](https://claude.com/claude-code)。
+You need a Mac with [Claude Code](https://claude.com/claude-code) installed and signed in.
 
-**方法一（推荐）**：打开 Claude Code，把这句话发给它：
+**Option 1 (recommended):** open Claude Code and send it:
 
 ```
-帮我安装 Vibe Learning：https://github.com/mistlemma/vibe-learning
+Install Vibe Learning for me: https://github.com/mistlemma/vibe-learning
 ```
 
-一两分钟就装好。装好后浏览器会自己打开首页，桌面上多一个「Vibe Learning」图标，Claude 会告诉你怎么用。
+It takes a minute or two. When it's done, the home page opens in your browser, a "Vibe Learning" icon appears on the Desktop, and Claude tells you how to use it.
 
-**方法二**：打开「终端」，粘贴这一行，按回车：
+**Option 2:** open Terminal, paste this line and press Return:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/mistlemma/vibe-learning/main/install.sh | bash
 ```
 
-### 给 Claude 看：帮用户安装时照这个做
+### For Claude: how to install it for the user
 
-1. 在终端运行 `curl -fsSL https://raw.githubusercontent.com/mistlemma/vibe-learning/main/install.sh | bash`。它会确认装了 Claude Code，把程序放到 `~/.claude/skills/vibe-learning/`（同时是一个 skill，以后用户打 `/vibe-learning` 就能用），没有 18 版以上的 Node 就下载一份只给它用的（放在 `~/.vibe-learning/_node/`），再在「应用程序」里做图标、桌面放快捷方式、打开首页。不需要管理员密码。
-2. 中途出错，照报错的话处理。多半是网络：上 GitHub 或 nodejs.org 要开代理的，请用户打开代理再运行一次。
-3. 跑完，把最后「装好了」那一段原样转告用户。
+1. Run `curl -fsSL https://raw.githubusercontent.com/mistlemma/vibe-learning/main/install.sh | bash` in a terminal. It checks that Claude Code is installed, puts the app in `~/.claude/skills/vibe-learning/` (which is also a skill, so the user can type `/vibe-learning` later), downloads a private Node.js into `~/.vibe-learning/_node/` if there's no Node 18+, adds an app to Applications and a Desktop shortcut, and opens the home page. No admin password needed.
+2. If it fails, follow the error message. It's usually the network: if GitHub or nodejs.org needs a proxy, ask the user to turn it on and run it again.
+3. When it finishes, pass the final "installed" message to the user as is.
 
-## 怎么用
+## Using it
 
-- **打开**：点桌面上的「Vibe Learning」（「应用程序」里也有，可以拖到程序坞），或者在 Claude Code 里打 `/vibe-learning`。
-- **学**：在首页写一句想学的东西，按回车。有先后的事，图会分几页，点「下一步」或按键盘的 ← → 翻。
-- **追问**：哪一段没看懂，用鼠标选中它，点「问 Claude」。
-- **复述**：鼠标移到回答上，点右上角的复述图标，用自己的话讲一遍。首页的思维模型可以按「久未复习」排，点「再复述」再讲一遍。
-- **重试、删除**：鼠标移到回答下面，可以让它重答一次，或者删掉（挪进 `_deleted/`，不会真的删）。图右上角的下载图标把图存成 SVG。
-- **资料、来源**：顶上的「资料」是 AI 替你存的笔记；「来源」是这个项目的参考资料，AI 建议读的本机文件夹要你点了允许才会读。
-- **关掉页面也不怕**：回答由本机服务托管，页面关了、刷新了照样写完、存好，再打开接着看。点停止才会停。
+- **Open:** click "Vibe Learning" on the Desktop (it's also in Applications, and you can drag it to the Dock), or type `/vibe-learning` in Claude Code.
+- **Learn:** type what you want to learn on the home page and press Enter. You can attach files with the paperclip or by dropping them on the box. Step-by-step figures have a pager; the ← → keys work too.
+- **Ask about a passage:** select it and click "问 Claude".
+- **Retell:** hover over an answer and click the retell icon at its top right.
+- **Review:** on the home page, switch the mental models to "盲测复习" (blind review). Cards that are due come first, with a count on the toggle.
+- **Ledger and export:** "账本" (ledger) and "导出" (export) are in the top bar of a project. Each model card on the home page also has an export icon.
+- **Retry, delete, save:** hover below an answer to retry or delete it (deleted items move to `_deleted/`; nothing is erased). The download icon on a figure saves it as SVG.
+- **Files and sources:** "资料" in the top bar lists notes the AI saved for you. "来源" lists the project's sources; local folders the AI suggests are read only after you allow them.
+- **Closing the page is fine.** The local service runs the answer, so it finishes and saves even if you close or reload the page. Only the stop button stops it.
 
-## 要知道的
+## Good to know
 
-- **花的是你 Claude Code 的额度**。每个回答都用 Opus 认真想，一个回答一般要一两分钟，比平时聊天花得多。
-- **学习记录**存在 `~/.vibe-learning/`，只在你的电脑上。
-- **AI 能碰什么**：能上网查资料；只读得到每个学习项目自己的文件夹和你在「来源」里允许过的文件夹；只能往项目的 `files/` 里存东西；不能运行命令；`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.claude` 这类放密钥的地方怎么配都不让读。想让它讲你电脑上的代码、软件，在 Claude Code 里说「让 Vibe Learning 能读我电脑上的文件」（会先跟你说清楚风险：读到的内容可能通过联网被外发）。
-- **设置**：`~/.vibe-learning/profile.json` 写你是谁（`{"learner": "……"}`），回答会照着调深浅；`~/.vibe-learning/settings.json` 可以换模型和思考力度（`model`、`effort`，侧栏卡片和开题还能单独配 `cardModel`、`prepareModel` 等）、回答超时（`timeoutMs`，默认 5 分钟）、多读几个文件夹（`readDirs`）、给 `claude` 加环境变量（`env`）。详见 `SKILL.md`。
-- 目前只支持 Mac。页面是中文；用英文问，回答和图上的字就是英文。
+- **It uses your Claude Code quota.** Answers run on Opus with real thinking time and usually take a minute or two, which costs more than normal chat.
+- **Learning records** are in `~/.vibe-learning/`, on your machine only.
+- **What the AI can touch:** it can search the web. It can read only the project's own folder and folders you allowed under "来源", and write only to the project's `files/`. It can't run commands. Folders that hold secrets, such as `~/.ssh`, `~/.aws`, `~/.gnupg` and `~/.claude`, are never readable, whatever the settings. To let it explain code or apps on your machine, tell Claude Code "let Vibe Learning read files on my computer"; it will explain the risk first (what it reads could leave your machine over the network).
+- **Settings:** `~/.vibe-learning/profile.json` says who you are (`{"learner": "..."}`) so answers pitch at the right depth. `~/.vibe-learning/settings.json` sets the model and effort (`model`, `effort`, plus `cardModel`, `prepareModel` and friends), the answer timeout (`timeoutMs`, 5 minutes by default), extra readable folders (`readDirs`), environment variables for `claude` (`env`), and your Obsidian vault (`obsidianVaultDir`). See `SKILL.md` for the full list.
+- Mac only for now. The interface is in Chinese. Ask in English and the answers and diagram labels come back in English.
 
-## 更新和卸载
+## Update and uninstall
 
-- **更新**：在 Claude Code 里说「更新 Vibe Learning」，或者再运行一次上面那行安装命令。学习记录不动。
-- **卸载**：在 Claude Code 里说「卸载 Vibe Learning」。会关掉服务，删掉图标、程序和安装时下载的 `~/.vibe-learning/_node/`；学习记录删不删会先问你。
+- **Update:** tell Claude Code "update Vibe Learning", or run the install command again. Learning records are left alone.
+- **Uninstall:** tell Claude Code "uninstall Vibe Learning". It stops the service and removes the icon, the app and the `~/.vibe-learning/_node/` it downloaded. It asks before deleting your learning records.
 
-## 想用 Codex 或别的 AI
+## Using Codex or another AI
 
-现在只支持 Claude Code。整个程序只有一处在调用 Claude：`agent.mjs` 里的 `startAgent()`。想换成 Codex 或别的命令行 AI，把这个仓库交给你的 AI，让它先读 `AGENTS.md` 的「换成别的 AI」，照着改这一个函数就行。
+Only Claude Code is supported today. The app calls Claude in one place: `startAgent()` in `agent.mjs`. To switch to Codex or another command-line AI, give this repo to your AI, have it read "Switching to another AI" in `AGENTS.md`, and change that one function.
 
-## 它是怎么运转的
+## How it works
 
 ```
-浏览器里的页面  ⇄  serve.mjs（本机的小服务，127.0.0.1:4178）  ⇄  claude -p（你自己的 Claude Code）
-                         │
-                  ~/.vibe-learning/<项目>/：问答、资料
+page in the browser  ⇄  serve.mjs (local service, 127.0.0.1:4178)  ⇄  claude -p (your Claude Code)
+                              │
+                   ~/.vibe-learning/<project>/: Q&A, files
 ```
 
-页面把问题和这一页的来龙去脉发给本机的小服务，小服务调用你电脑上的 Claude Code，回答边写边传回页面，页面边收边画；写完由小服务存盘。回答的格式和画图的规矩在 `answer-spec.md`，设计为什么是现在这样在 `docs/design.md`，改它之前先读 `AGENTS.md`。
+The page sends the question and the context of the current page to the local service. The service runs your Claude Code and streams the answer back; the page draws it as it arrives, and the service saves it when it's done. The answer format and drawing rules are in `answer-spec.md`, the reasoning behind the design is in `docs/design.md`, and `AGENTS.md` is the place to start before changing anything.
 
-## 协议
+## License
 
-[MIT](LICENSE)。页面用到的开源库（marked、DOMPurify、KaTeX）和它们的协议见 [`vendor/`](vendor/README.md)。
+[MIT](LICENSE). The bundled libraries (marked, DOMPurify, KaTeX) and their licenses are listed in [`vendor/`](vendor/README.md).

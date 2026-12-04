@@ -74,6 +74,17 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
 .send:active { transform: scale(.94); }
 #q:placeholder-shown ~ .send, .send:disabled { background: color-mix(in srgb, var(--ink-3) 28%, var(--paper)); color: var(--sheet); cursor: default; transform: none; }
 .status { margin: 10px 4px 0; color: var(--ink-3); font-size: 13px; }
+/* 带着材料来学：回形针选文件，或者把文件拖到输入框上；选好的列成一排小签，× 去掉 */
+.clip { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; padding: 0; background: none; color: var(--ink-3); cursor: pointer; transition: color .15s, background .15s; }
+.clip:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ask-row.drag { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent), var(--shadow-2); }
+.ask-row.has-files #q:placeholder-shown ~ .send { background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+.atts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 4px 0; }
+.att { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 11px; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); font-size: 13px; color: var(--ink-2); }
+.att b { font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.att small { flex: none; color: var(--ink-3); font-size: 12px; }
+.att button { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-3); font-size: 15px; line-height: 1; cursor: pointer; }
+.att button:hover { color: var(--r-contrast); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 /* 学过的项目：一张一张的卡片，最近问过的在前 */
 .list-h { margin: 52px 4px 12px; color: var(--ink-3); font-size: 13px; font-weight: 500; letter-spacing: .02em; }
 .list-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -82,6 +93,8 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
 .seg button { border: 0; background: none; padding: 2px 10px; border-radius: 7px; color: var(--ink-3); font-size: 12.5px; cursor: pointer; transition: color .15s, background .15s; }
 .seg button:hover { color: var(--ink); }
 .seg button.on { background: var(--paper); color: var(--ink); font-weight: 600; }
+/* 盲测复习的角标：到期的有几张 */
+.badge { display: inline-block; min-width: 16px; margin-left: 5px; padding: 0 5px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
 .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 22px 12px; }
 .proj { display: flex; flex-direction: column; gap: 6px; min-height: 118px; padding: 15px 17px; border: 1px solid color-mix(in srgb, var(--rule) 85%, transparent); border-radius: 15px; background: var(--sheet); color: inherit; text-decoration: none; box-shadow: var(--shadow-1); transition: border-color .2s, box-shadow .25s var(--ease), transform .25s var(--ease); }
 .proj:hover { border-color: color-mix(in srgb, var(--accent) 35%, var(--rule)); box-shadow: var(--shadow-2); transform: translateY(-2px); }
@@ -128,6 +141,26 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
 .ico:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); }
 [data-tip]:hover::after, [data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 6; white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: var(--ink); color: var(--paper); font: 12px/1.5 var(--f-body); pointer-events: none; }
 @media (hover: none) { .m-acts { opacity: 1; } }
+/* 盲测复习：图蒙一层毛玻璃，只露标题、项目、原问题；点卡片或「揭晓」才清楚。揭晓后底下三个按钮 */
+.dw { position: relative; overflow: hidden; }
+.dw svg { transition: filter .4s var(--ease), opacity .4s var(--ease); }
+.mw.blind:not(.shown) .dw svg { filter: blur(11px) saturate(.8); opacity: .55; }
+.veil { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: linear-gradient(150deg, color-mix(in srgb, var(--fig-bg) 55%, transparent), color-mix(in srgb, var(--accent-soft) 45%, transparent)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: opacity .35s var(--ease); }
+.mw.shown .veil { opacity: 0; pointer-events: none; }
+.reveal { padding: 5px 16px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--rule)); border-radius: 999px; background: var(--sheet); color: var(--accent); font-size: 13px; font-weight: 600; box-shadow: var(--shadow-1); }
+.model .m-ask { margin: -2px 0 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mw.blind .m-acts { display: none; }
+.mw.blind.shown .model { padding-bottom: 54px; }
+.m-grade, .m-fb { position: absolute; left: 16px; right: 16px; bottom: 13px; display: flex; align-items: center; gap: 8px; margin: 0; animation: up .25s var(--ease); }
+@keyframes up { from { opacity: 0; transform: translateY(4px); } }
+.m-grade button, .m-grade a { padding: 4px 13px; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.m-grade [data-grade="good"]:hover { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--rule)); background: var(--ok-soft); }
+.m-grade [data-grade="fuzzy"]:hover { color: var(--r-causes); border-color: color-mix(in srgb, var(--r-causes) 45%, var(--rule)); }
+.m-grade a { margin-left: auto; border-color: transparent; color: var(--ink-3); }
+.m-grade a:hover { color: var(--accent); }
+.m-fb { color: var(--ok); font-size: 13px; font-weight: 500; }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; max-width: calc(100% - 32px); padding: 9px 15px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 13px; box-shadow: var(--shadow-2); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 /* 一个项目都还没有时，输入框下面三个能点的问题（新用户不知道从哪问起）；开过一个项目就不出现 */
 .starters { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 2px 0; }
 .starters button { padding: 7px 15px; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; box-shadow: 0 1px 2px rgba(22, 32, 43, .04); transition: border-color .15s, color .15s, transform .15s var(--ease); }
@@ -142,13 +175,17 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
   <form class="ask-row" id="new">
     <label for="q" hidden>想学什么</label>
     <textarea id="q" rows="1" placeholder="想学什么？" autofocus></textarea>
+    <button type="button" class="clip" id="clip" aria-label="带上材料" title="带上材料：文本、代码、PDF"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M20 11.5 12.4 19a5 5 0 0 1-7.1-7.1l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.4-7.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <input type="file" id="file" multiple hidden>
     <button type="submit" class="send" id="go" title="开始（Enter）" aria-label="开始"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </form>
+  <div class="atts" id="atts" hidden></div>
   <div class="starters" id="starters" hidden></div>
   <p class="status" id="status" hidden></p>
   <div id="projects" hidden><p class="list-h">我的学习</p><div class="list" id="list"></div></div>
-  <div id="models" hidden><div class="list-row"><p class="list-h">思维模型</p><div class="seg" id="msort" role="group" aria-label="排法" hidden><button type="button" data-msort="recent">最近收藏</button><button type="button" data-msort="stale">久未复习</button></div></div><div class="mlist" id="mlist"></div></div>
+  <div id="models" hidden><div class="list-row"><p class="list-h">思维模型</p><div class="seg" id="msort" role="group" aria-label="排法" hidden><button type="button" data-msort="recent">最近收藏</button><button type="button" data-msort="review">盲测复习</button></div></div><div class="mlist" id="mlist"></div></div>
 </main>
+<div class="toast" id="toast" role="status" hidden></div>
 <script src="/_vendor/purify.min.js"></script>
 <script type="application/json" id="home-data">__HOME_JSON__</script>
 <script>
@@ -279,6 +316,8 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
     root.querySelectorAll('.dw svg').forEach((svg, k) => {
       svg.removeAttribute('width');
       svg.removeAttribute('height');
+      // 几种状态的图：首页只露第一种（0），别的状态的东西藏起来
+      svg.querySelectorAll('[data-state]').forEach((el) => { if (!String(el.getAttribute('data-state')).split(',').map((x) => x.trim()).includes('0')) el.setAttribute('display', 'none'); });
       const pre = 'm' + k + '-';
       const map = {};
       svg.querySelectorAll('[id]').forEach((el) => { map[el.id] = pre + el.id; el.id = pre + el.id; });
@@ -299,27 +338,66 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
     if (n < 60) return n + ' 天前' + what;
     return ago(iso) + what;
   }
-  // 思维模型两种排法：最近收藏（收进来的时间），久未复习（那一页复述最后说话的时间，最久的在前）。记在这个浏览器里
+  // 思维模型两种看法：最近收藏（收进来的时间，最近的在前）；盲测复习（图蒙起来，先自己回想，再揭晓、评分。
+  // 到期的在前，按到期时间排；这一趟里评过分的不挪位置）。选的那个记在这个浏览器里
   const store = { get(k, d) { try { return localStorage.getItem('vl:' + k) || d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('vl:' + k, v); } catch { /* 没有本地存储也能用 */ } } };
-  let msort = store.get('msort', 'recent') === 'stale' ? 'stale' : 'recent';
+  let msort = store.get('msort', 'recent') === 'review' ? 'review' : 'recent';
   const ICON_DL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v10.5M7.5 10.8 12 15.2l4.5-4.4M5 19.5h14"/></svg>';
-  let modelSig = '';
-  function renderModels() {
+  const ICON_MD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M13.5 3.5V8.5h5M8.5 13h7M8.5 16.5h5"/></svg>';
+  const mkey = (m) => m.slug + '/' + m.qa + '/' + m.i;
+  const revealed = new Set(); // 盲测时揭晓过的
+  const graded = {}; // 评过分的：底下换成一句「4 天后再复习」
+  let rank = null; // 盲测这一趟的先后，评过分也不挪
+  const dueAt = (m) => String((m.review && m.review.dueAt) || '');
+  function inDays(iso) {
+    const n = Math.ceil((Date.parse(iso) - Date.now()) / 86400000);
+    return !(n > 0) ? '该复习了' : n === 1 ? '明天复习' : n + ' 天后复习';
+  }
+  const shortQ = (s) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > 60 ? t.slice(0, 60) + '…' : t; };
+  function ordered() {
     const ms = (data.models || []).slice();
-    if (msort === 'stale') ms.sort((a, b) => String(a.seen || a.at).localeCompare(String(b.seen || b.at)));
-    const sig = msort + ms.map((m) => m.slug + m.qa + m.i + m.at + (m.seen || '')).join();
+    if (msort !== 'review') { rank = null; return ms; }
+    ms.sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || dueAt(a).localeCompare(dueAt(b)));
+    if (!rank) rank = new Map(ms.map((m, k) => [mkey(m), k]));
+    const r = (m) => (rank.has(mkey(m)) ? rank.get(mkey(m)) : 1e6);
+    return ms.sort((a, b) => r(a) - r(b));
+  }
+  let shownModels = [];
+  const sigOf = (ms) => msort + ms.map((m) => mkey(m) + m.at + (m.seen || '') + dueAt(m) + (m.due ? 1 : 0) + (revealed.has(mkey(m)) ? 'r' : '') + (graded[mkey(m)] || '')).join();
+  let modelSig = '';
+  const gradeHTML = (m) => (graded[mkey(m)] ? '<p class="m-fb">' + esc(graded[mkey(m)]) + '</p>'
+    : '<div class="m-grade"><button type="button" data-grade="good">记住了</button><button type="button" data-grade="fuzzy">有点模糊</button>' + (m.thread ? '<a href="' + pageOf(m) + '&r=1">再复述</a>' : '') + '</div>');
+  const pageOf = (m) => '/' + encodeURIComponent(m.slug) + '/#t=' + encodeURIComponent(m.thread);
+  function modelHTML(m, k) {
+    const blind = msort === 'review';
+    const shown = !blind || revealed.has(mkey(m));
+    const when = blind ? inDays(dueAt(m)) : days(m.at, '收藏');
+    return '<div class="mw' + (blind ? ' blind' : '') + (shown ? ' shown' : '') + '" data-k="' + k + '"><a class="model" href="' + pageOf(m) + '&q=' + encodeURIComponent(m.qa) + '&i=' + m.i + '"' + (shown ? ' title="' + esc(m.alt) + '"' : '') + '>' +
+      '<div class="dw">' + drawing(m.svg) + (blind ? '<span class="veil"><span class="reveal">揭晓</span></span>' : '') + '</div><b>' + esc(m.title || '思维模型') + '</b>' +
+      (blind && m.ask ? '<p class="m-ask">「' + esc(shortQ(m.ask)) + '」</p>' : '') +
+      '<span class="m-when">' + [esc(m.project), when].filter(Boolean).join(' · ') + '</span></a>' +
+      (blind && shown ? gradeHTML(m) : '') +
+      '<div class="m-acts">' + (m.thread ? '<a class="m-re" href="' + pageOf(m) + '&r=1">再复述</a>' : '') +
+      '<button type="button" class="ico" data-mexp="' + k + '" aria-label="' + (data.vault ? '导出到 Obsidian' : '导出成 Markdown') + '" data-tip="' + (data.vault ? '导出到 Obsidian' : '导出 Markdown') + '">' + ICON_MD + '</button>' +
+      '<button type="button" class="ico" data-mdl="' + k + '" aria-label="存成 SVG 文件" data-tip="存成 SVG">' + ICON_DL + '</button></div></div>';
+  }
+  function renderSeg() {
+    const due = (data.models || []).filter((m) => m.due).length;
+    $('msort').querySelectorAll('[data-msort]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.msort === msort);
+      if (b.dataset.msort === 'review') b.innerHTML = '盲测复习' + (due ? '<span class="badge" aria-label="' + due + ' 张到期">' + due + '</span>' : '');
+    });
+  }
+  function renderModels() {
+    const ms = ordered();
+    const sig = sigOf(ms) + (data.vault ? 'v' : '');
     if (sig === modelSig) return;
     modelSig = sig;
+    shownModels = ms;
     $('models').hidden = !ms.length;
-    $('msort').hidden = ms.length < 2;
-    $('msort').querySelectorAll('[data-msort]').forEach((b) => b.classList.toggle('on', b.dataset.msort === msort));
-    $('mlist').innerHTML = ms.map((m, k) => {
-      const page = '/' + encodeURIComponent(m.slug) + '/#t=' + encodeURIComponent(m.thread);
-      const when = msort === 'stale' && m.seen && m.seen > m.at ? days(m.seen, '复述过') : days(m.at, '收藏');
-      return '<div class="mw"><a class="model" href="' + page + '&q=' + encodeURIComponent(m.qa) + '&i=' + m.i + '" title="' + esc(m.alt) + '">' +
-        '<div class="dw">' + drawing(m.svg) + '</div><b>' + esc(m.title || '思维模型') + '</b><span>' + [esc(m.project), when].filter(Boolean).join(' · ') + '</span></a>' +
-        '<div class="m-acts">' + (m.thread ? '<a class="m-re" href="' + page + '&r=1">再复述</a>' : '') + '<button type="button" class="ico" data-mdl="' + k + '" aria-label="存成 SVG 文件" data-tip="存成 SVG">' + ICON_DL + '</button></div></div>';
-    }).join('');
+    $('msort').hidden = !ms.length;
+    renderSeg();
+    $('mlist').innerHTML = ms.map(modelHTML).join('');
     fixIds($('mlist'));
   }
   $('msort').addEventListener('click', (e) => {
@@ -327,13 +405,88 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
     if (!b || b.dataset.msort === msort) return;
     msort = b.dataset.msort;
     store.set('msort', msort);
+    rank = null;
     renderModels();
+  });
+  // 盲测：点卡片或「揭晓」，就地去掉毛玻璃（不整个重画，过渡才看得到），底下出评分
+  function reveal(w) {
+    const m = shownModels[+w.dataset.k];
+    if (!m || w.classList.contains('shown')) return;
+    revealed.add(mkey(m));
+    w.classList.add('shown');
+    w.querySelector('.model').title = m.alt || '';
+    w.querySelector('.model').insertAdjacentHTML('afterend', gradeHTML(m));
+    modelSig = sigOf(shownModels) + (data.vault ? 'v' : '');
+  }
+  // 评分：记住了往后推一档（1 → 4 → 14 → 30 → 60 天），有点模糊回到 1 天
+  async function grade(w, g) {
+    const m = shownModels[+w.dataset.k];
+    const row = w.querySelector('.m-grade');
+    if (!m || !row) return;
+    row.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      const r = await fetch('/' + encodeURIComponent(m.slug) + '/api/review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qa: m.qa, i: m.i, grade: g }) });
+      const j = await r.json();
+      if (!r.ok || !j.review) throw new Error('review');
+      m.review = j.review;
+      m.due = !!j.due;
+      const n = j.review.intervalDays;
+      graded[mkey(m)] = g === 'good' ? n + ' 天后再复习' : '明天再复习一次';
+      row.outerHTML = gradeHTML(m);
+      const when = w.querySelector('.m-when');
+      if (when) when.textContent = [m.project, inDays(m.review.dueAt)].filter(Boolean).join(' · ');
+      renderSeg();
+      modelSig = sigOf(shownModels) + (data.vault ? 'v' : '');
+    } catch {
+      row.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+      toast(location.protocol === 'file:' ? '没连上本机服务。' : '没记上，再试一次。');
+    }
+  }
+  let toastTimer = 0;
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 3600);
+  }
+  function saveFile(blob, title, ext) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (String(title).replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 60) || '思维模型') + ext;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  // 导出一张思维模型：配了 Obsidian 库就写进库，没配就下载 .md
+  async function exportModel(m) {
+    const base = '/' + encodeURIComponent(m.slug) + '/api/';
+    try {
+      if (data.vault) {
+        const r = await fetch(base + 'export-obsidian', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qa: m.qa, i: m.i }) });
+        const j = await r.json();
+        if (r.ok && j.path) { toast('已导出到 Obsidian：' + j.path); return; }
+        if (r.status !== 409) throw new Error('export');
+      }
+      const r = await fetch(base + 'export?qa=' + encodeURIComponent(m.qa) + '&i=' + m.i, { cache: 'no-store' });
+      if (!r.ok) throw new Error('export');
+      saveFile(new Blob([await r.text()], { type: 'text/markdown' }), m.title || '思维模型', '.md');
+    } catch { toast(location.protocol === 'file:' ? '没连上本机服务。' : '没导出来，再试一次。'); }
+  }
+  $('mlist').addEventListener('click', (e) => {
+    const w = e.target.closest('.mw');
+    if (!w) return;
+    const g = e.target.closest('[data-grade]');
+    if (g) { e.preventDefault(); grade(w, g.dataset.grade); return; }
+    const ex = e.target.closest('[data-mexp]');
+    if (ex) { e.preventDefault(); const m = shownModels[+ex.dataset.mexp]; if (m) exportModel(m); return; }
+    if (w.classList.contains('blind') && !w.classList.contains('shown') && e.target.closest('.model')) { e.preventDefault(); reveal(w); }
   });
   // 存成 SVG 文件：页面的颜色变量换成现在的颜色，单独打开也是原样
   const SVG_VARS = ['--ink', '--ink-2', '--ink-3', '--rule', '--sheet', '--paper', '--code-bg', '--accent', '--accent-ink', '--accent-soft', '--marker', '--marker-ink', '--ok', '--ok-soft', '--r-contains', '--r-isa', '--r-needs', '--r-causes', '--r-contrast', '--r-extends', '--r-example', '--f-body'];
   $('mlist').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mdl]');
-    if (!b) return;
+    if (!b || b.closest('.mw.blind:not(.shown)')) return;
     e.preventDefault();
     const w = b.closest('.mw');
     const svg = w && w.querySelector('.dw svg');
@@ -375,22 +528,54 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
   });
   const say = (msg) => { $('status').textContent = msg; $('status').hidden = !msg; };
 
-  // 写了一句话：开一个新项目，跳进去，让它回答这句话
+  // 带着材料来学：回形针选，或者拖到输入框上。只收文本、代码、PDF；一个不超过 5MB，最多 5 个，加起来不超过 12MB（服务那边也查）
+  const EXT = /\.(pdf|md|markdown|txt|text|csv|tsv|json|jsonl|ya?ml|toml|xml|html?|tex|bib|rst|org|ipynb|log|py|m?js|cjs|tsx?|jsx|java|[ch]|cpp|hpp|cc|go|rs|rb|php|swift|kt|scala|z?sh|sql|r|m|jl|lua|s?css|vue|svelte|dart|hs|ex|clj)$/i;
+  const MB = 1 << 20;
+  let files = [];
+  const fmtSize = (n) => (n >= MB ? (n / MB).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  function renderFiles() {
+    $('atts').hidden = !files.length;
+    $('new').classList.toggle('has-files', files.length > 0);
+    $('atts').innerHTML = files.map((f, i) => '<span class="att"><b>' + esc(f.name) + '</b><small>' + fmtSize(f.size) + '</small><button type="button" data-unatt="' + i + '" aria-label="去掉 ' + esc(f.name) + '">×</button></span>').join('');
+  }
+  function addFiles(list) {
+    for (const f of list) {
+      if (!EXT.test(f.name)) { say('「' + f.name + '」不是文本、代码或 PDF，带不了。'); continue; }
+      if (f.size > 5 * MB) { say('「' + f.name + '」超过 5 MB 了，换个小一点的。'); continue; }
+      if (files.length >= 5) { say('最多带 5 个文件。'); break; }
+      if (files.reduce((n, x) => n + x.size, 0) + f.size > 12 * MB) { say('带的文件加起来超过 12 MB 了。'); break; }
+      if (!files.some((x) => x.name === f.name && x.size === f.size)) files.push(f);
+    }
+    renderFiles();
+  }
+  $('clip').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', () => { say(''); addFiles([...$('file').files]); $('file').value = ''; q.focus(); });
+  $('atts').addEventListener('click', (e) => { const b = e.target.closest('[data-unatt]'); if (b) { files.splice(+b.dataset.unatt, 1); renderFiles(); } });
+  const hasFiles = (e) => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+  $('new').addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); $('new').classList.add('drag'); });
+  $('new').addEventListener('dragleave', (e) => { if (!$('new').contains(e.relatedTarget)) $('new').classList.remove('drag'); });
+  $('new').addEventListener('drop', (e) => { if (!hasFiles(e)) return; e.preventDefault(); $('new').classList.remove('drag'); say(''); addFiles([...e.dataTransfer.files]); });
+  const base64 = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^[^,]*,/, '')); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+  const FILE_ERR = { file_type: '带不了这个文件', file_size: '这个文件太大了', files_size: '带的文件加起来太大了' };
+
+  // 写了一句话：开一个新项目，跳进去，让它回答这句话。只带了材料没写字，就问「帮我读懂它」
   let busy = false;
   async function start() {
-    const text = q.value.trim();
+    const text = q.value.trim() || (files.length === 1 ? '帮我读懂「' + files[0].name + '」' : files.length ? '帮我读懂这几份材料' : '');
     if (!text || busy) return;
     busy = true;
     $('go').disabled = true;
-    say('');
+    say(files.length ? '正在带上材料…' : '');
     try {
-      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: text }) });
+      const payload = { q: text };
+      if (files.length) payload.files = await Promise.all(files.map(async (f) => ({ name: f.name, data: await base64(f) })));
+      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const j = await r.json();
-      if (!r.ok || !j.slug) throw new Error(j.error || 'new');
+      if (!r.ok || !j.slug) throw Object.assign(new Error(j.error || 'new'), { code: j.error, name: j.name });
       // 这句话服务已经记在项目里（pendingAsk），页面打开后自己问；不放进地址，长的话也不怕
       location.href = '/' + encodeURIComponent(j.slug) + '/';
-    } catch {
-      say(location.protocol === 'file:' ? '没连上本机服务。' : '没开成，再试一次。');
+    } catch (e) {
+      say(location.protocol === 'file:' ? '没连上本机服务。' : e && FILE_ERR[e.code] ? FILE_ERR[e.code] + (e.name ? '：「' + e.name + '」' : '') + '。' : '没开成，再试一次。');
       busy = false;
       $('go').disabled = false;
     }
@@ -402,7 +587,7 @@ h1 { margin: 0 0 24px; text-align: center; font: 600 31px/1.3 var(--f-display); 
     try {
       const r = await fetch('/api/home', { cache: 'no-store' });
       const j = await r.json();
-      if (j.page !== data.page && !q.value.trim() && !busy) { location.reload(); return; }
+      if (j.page !== data.page && !q.value.trim() && !files.length && !busy) { location.reload(); return; }
       data = Object.assign(j, data.course ? { course: data.course } : {});
       render();
       if (!data.course) renderModels();
